@@ -7,6 +7,10 @@ systemd-timesyncd
 libpam-systemd
 dbus-user-session
 alsa-utils
+libegl1
+libegl-mesa0
+libgl1-mesa-dri
+libgles2
 wpasupplicant
 wireless-regdb
 iw

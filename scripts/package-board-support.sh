@@ -12,6 +12,7 @@ PKG="$WORK/pkg"
 mkdir -p "$PKG/DEBIAN"
 files=(
     etc/default/qm1-hardware etc/sysctl.d/90-qm1.conf
+    etc/network/if-up.d/qm1-wifi-power-save
     etc/systemd/journald.conf.d/qm1.conf etc/systemd/oomd.conf.d/qm1.conf
     etc/systemd/system/bluetooth.service.d/qm1.conf
     etc/systemd/system/qm1-bluetooth.service
@@ -26,7 +27,7 @@ files=(
 for file in "${files[@]}"; do
     mkdir -p "$PKG/$(dirname "$file")"
     install -m 0644 "$REPO/overlay/$file" "$PKG/$file"
-    case "$file" in usr/local/sbin/*) chmod 0755 "$PKG/$file" ;; esac
+    case "$file" in usr/local/sbin/*|etc/network/if-up.d/*) chmod 0755 "$PKG/$file" ;; esac
 done
 mkdir -p "$PKG/usr/share/qm1"
 install -m 0644 "$REPO/overlay/etc/default/zramswap" "$PKG/usr/share/qm1/zramswap.conf"
@@ -69,6 +70,34 @@ if [ "${1:-}" = configure ]; then
     # zram-tools owns this conffile; keep its ownership and apply the board
     # settings as an administrator configuration, never a second dpkg owner.
     install -m 0644 /usr/share/qm1/zramswap.conf /etc/default/zramswap
+    # ASUS_A06 on the QM1 exposes an SST DSP with its I2S codecs disabled.
+    # HDMI uses the separate snd_hdmi_lpe_audio module.
+    if [ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" = "Quanta Corp." ] &&
+        [ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" = NH1 ] &&
+        [ "$(cat /sys/class/dmi/id/bios_version 2>/dev/null)" = ASUS_A06 ] &&
+        [ "$(cat /sys/bus/acpi/devices/10EC5640:00/status 2>/dev/null)" = 0 ] &&
+        [ ! -e /etc/modprobe.d/qm1-unused-sst.conf ]; then
+        printf '%s\n' 'blacklist snd_intel_sst_acpi' > /etc/modprobe.d/qm1-unused-sst.conf
+    fi
+    # Debian #1093057: this version's downstream patch duplicates the first
+    # label at the restore step. Keep any existing administrator override.
+    alsa_rules=/usr/lib/udev/rules.d/90-alsa-restore.rules
+    alsa_override=/etc/udev/rules.d/90-alsa-restore.rules
+    if [ "$(dpkg-query -W -f='${Version}' alsa-utils 2>/dev/null)" = 1.2.14-1 ] &&
+        [ ! -e "$alsa_override" ] &&
+        [ "$(grep -cx 'LABEL="alsa_restore_go"' "$alsa_rules")" = 2 ] &&
+        grep -q 'GOTO="alsa_restore_std"' "$alsa_rules" &&
+        ! grep -qx 'LABEL="alsa_restore_std"' "$alsa_rules"; then
+        tmp_rules=$(mktemp -d)
+        trap 'rm -rf "$tmp_rules"' EXIT
+        awk '/^LABEL="alsa_restore_go"$/ && ++labels == 2 { sub(/alsa_restore_go/, "alsa_restore_std") } { print }' \
+            "$alsa_rules" > "$tmp_rules/90-alsa-restore.rules"
+        if udevadm verify "$tmp_rules/90-alsa-restore.rules"; then
+            install -m 0644 "$tmp_rules/90-alsa-restore.rules" "$alsa_override"
+        fi
+        rm -rf "$tmp_rules"
+        trap - EXIT
+    fi
     for unit in qm1-rtw88-8723bs.service qm1-hardware-fixups.service qm1-bluetooth.service qm1-health-collect.timer; do
         deb-systemd-helper enable "$unit" >/dev/null
     done

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Keep the QM1 SDIO radio responsive after ifupdown brings it up.
+[ -n "${IFACE:-}" ] || exit 0
+driver=$(readlink "/sys/class/net/$IFACE/device/driver") || exit 0
+[ "${driver##*/}" = rtw88_qm1 ] || exit 0
+if ! /usr/sbin/iw dev "$IFACE" set power_save off; then
+    logger -t qm1-wifi-power-save "Could not disable Wi-Fi power saving on $IFACE"
+fi
