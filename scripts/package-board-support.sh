@@ -70,15 +70,6 @@ if [ "${1:-}" = configure ]; then
     # zram-tools owns this conffile; keep its ownership and apply the board
     # settings as an administrator configuration, never a second dpkg owner.
     install -m 0644 /usr/share/qm1/zramswap.conf /etc/default/zramswap
-    # ASUS_A06 on the QM1 exposes an SST DSP with its I2S codecs disabled.
-    # HDMI uses the separate snd_hdmi_lpe_audio module.
-    if [ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" = "Quanta Corp." ] &&
-        [ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" = NH1 ] &&
-        [ "$(cat /sys/class/dmi/id/bios_version 2>/dev/null)" = ASUS_A06 ] &&
-        [ "$(cat /sys/bus/acpi/devices/10EC5640:00/status 2>/dev/null)" = 0 ] &&
-        [ ! -e /etc/modprobe.d/qm1-unused-sst.conf ]; then
-        printf '%s\n' 'blacklist snd_intel_sst_acpi' > /etc/modprobe.d/qm1-unused-sst.conf
-    fi
     # Debian #1093057: this version's downstream patch duplicates the first
     # label at the restore step. Keep any existing administrator override.
     alsa_rules=/usr/lib/udev/rules.d/90-alsa-restore.rules
