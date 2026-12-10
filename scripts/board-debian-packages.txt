@@ -11,6 +11,7 @@ libegl1
 libegl-mesa0
 libgl1-mesa-dri
 libgles2
+libva-drm2
 i965-va-driver
 wpasupplicant
 wireless-regdb

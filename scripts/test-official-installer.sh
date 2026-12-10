@@ -71,6 +71,7 @@ cat > /target/usr/local/sbin/qm1-ci-check <<'CHECK'
 set -eu
 test -f /etc/qm1-installation
 dpkg-query -W qm1-board-support qm1-rtw88-8723bs
+test -r /usr/lib/x86_64-linux-gnu/libva-drm.so.2
 test -r /usr/lib/x86_64-linux-gnu/dri/i965_drv_video.so
 /usr/local/sbin/qm1-ci-static /
 modprobe rtw88_qm1
