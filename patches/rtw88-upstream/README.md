@@ -178,6 +178,15 @@ freed rate-mask state before the object can be reused.
 
 [Upstream recovery review](https://lore.kernel.org/linux-wireless/20261113034704.21283-1-skalpesh942@gmail.com/)
 
+## 0017 — Quiesce SDIO TX when stopping the interface
+
+Backport `07eb79021ca5` from rtw-next. Stop IRQ processing and delayed
+TX work before power-down. Drain pending SKBs and reset queue back-pressure
+on restart. This applies to the RTL8723BS and keeps its existing 8051
+receive interrupt acknowledgement.
+
+[Maintainer acceptance](https://lists.openwall.net/linux-kernel/2026/11/18/216)
+
 ## Known gaps — upstream fixes that are not in this tree
 
 The pinned snapshot is a static commit, so it will never pick up later
