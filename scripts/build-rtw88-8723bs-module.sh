@@ -458,7 +458,11 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0014-sdio-validate-rx-entries-before-decoding.patch
 0015-rtw8723bs-forward-bar.patch
 0016-rtw88-unwind-firmware-recovery-state.patch
-0017-rtw88-sdio-quiesce-tx-on-stop.patch"
+0017-rtw88-sdio-quiesce-tx-on-stop.patch
+0018-rtw88-free-reserved-pages-on-recovery.patch
+0019-rtw88-report-purged-tx-frames.patch
+0020-rtw88-collect-stations-without-allocation.patch
+0021-rtw88-reset-stations-outside-rcu.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 

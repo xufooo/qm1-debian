@@ -112,8 +112,9 @@ four weeks of upstream work on exactly this chip.
 The original local backport of `dc16902cad9c` scheduled recovery for
 SDIO after an LPS leave failure. The recovery worker clears CAM keys
 from mac80211's non-sleepable key-iteration context. SDIO register
-access can sleep there. Gate this trigger on PCIe and keep the failure
-warning and register fallback on all transports. A sleep-safe SDIO
+access can sleep there. Backport `27fdc67865bd` to gate recovery on PCIe
+and consecutive C2H failures. Keep the failure warning and register
+fallback on all transports. A sleep-safe SDIO
 firmware recovery still needs its own implementation.
 
 [Upstream recovery review](https://lore.kernel.org/linux-wireless/20261113034704.21283-1-skalpesh942@gmail.com/)
@@ -186,6 +187,17 @@ on restart. This applies to the RTL8723BS and keeps its existing 8051
 receive interrupt acknowledgement.
 
 [Maintainer acceptance](https://lists.openwall.net/linux-kernel/2026/11/18/216)
+
+## 0018–0021 — Finish firmware recovery and pending TX cleanup
+
+Carry the maintainer-accepted December recovery series. Free old beacon
+and reserved page entries when mac80211 adds an interface again. Return
+purged TX-report SKBs to mac80211 through its drop path so pending ACK
+references are released, preserving the 6.12 timer accessor. Collect
+stations without allocations and run sleepable station cleanup outside
+the RCU iterator.
+
+[Maintainer acceptance](https://lore-kernel.gnuweeb.org/linux-wireless/d0a9ebed-77e6-411c-92ed-3a10f06478cf%40RTKEXHMBS05.realtek.com.tw/)
 
 ## Known gaps — upstream fixes that are not in this tree
 

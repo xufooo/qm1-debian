@@ -127,14 +127,15 @@ fi
 
 # SDIO/USB 的 CAM 清理可能睡眠，LPS 路径只能在 PCIe 排队恢复。
 awk '
+    /rtw_hci_type[(]rtwdev[)] == RTW_HCI_TYPE_PCIE[)]/ { pcie = NR }
+    /ps_hang_cnt >= RTW_PS_HANG_MAX_CNT/ { threshold = NR }
     /rtw_fw_recovery[(]rtwdev[)];/ {
         calls++
-        if (prev !~ /^[[:space:]]*if [(]rtw_hci_type[(]rtwdev[)] == RTW_HCI_TYPE_PCIE[)]$/)
+        if (!pcie || threshold != pcie + 2 || NR != threshold + 1)
             bad = 1
     }
-    { prev = $0 }
     END { exit calls != 1 || bad }
-' "$WORK/ps.c" || fail "LPS 恢复调用必须紧跟 PCIe 检查"
+' "$WORK/ps.c" || fail "LPS 恢复必须由 PCIe 和连续失败阈值保护"
 check "RTL8723BS 缺少 BAR 接收过滤位" "$WORK/rtw8723x.c" 'rxfltmap1 [|]= WLAN_RX_FILTER1_BAR;'
 check "SDIO 没有限制 DTIM high queue" "$WORK/sdio.c" 'queue == RTW_TX_QUEUE_HI0 && !rtw_tx_bmc_use_hiq\(rtwdev, skb\)'
 check "DTIM high queue 没有回退到 AC 队列" "$WORK/sdio.c" 'queue = rtw_tx_ac_to_hwq\(q_map\);'

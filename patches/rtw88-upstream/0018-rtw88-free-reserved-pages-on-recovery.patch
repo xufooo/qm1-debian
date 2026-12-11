@@ -1,0 +1,71 @@
+From b22d61136fb1fccca0317fd8b38ebf79c7e868bd Mon Sep 17 00:00:00 2001
+From: Mehmet Fide <mehmet.fide@screeningeagle.com>
+Date: Sat, 21 Nov 2026 20:15:25 +0100
+Subject: [PATCH] wifi: rtw88: free the reserved pages of an interface on
+ firmware recovery
+
+After a firmware crash, mac80211 adds the interfaces again without
+removing them first. rtw_ops_add_interface() then reinitializes the
+reserved page list, and the pages allocated before the crash leak:
+
+unreferenced object 0xffff0000cbe22c60 (size 96):
+  comm "hostapd", pid 25545, jiffies 4296463067
+  backtrace (crc cbdc21c4):
+    kmemleak_alloc+0xcc/0xe4
+    __kmalloc_cache_noprof+0x234/0x3bc
+    rtw_add_rsvd_page+0x38/0xa8 [rtw88_core]
+    rtw_add_rsvd_page_bcn+0x30/0x58 [rtw88_core]
+    rtw_ops_add_interface+0x144/0x2cc [rtw88_core]
+
+mac80211 zeroes the driver data of a new and of a removed interface, so
+track in struct rtw_vif whether the list was initialized, and free the
+old pages when the interface is added again. Until then the pages stay
+on the list, so a download before the reconfiguration, from the beacon
+update work or a WoWLAN suspend, still finds them.
+
+Fixes: 5c831644e1f4 ("rtw88: handle and recover when firmware crash")
+Suggested-by: Zong-Zhe Yang <kevin_yang@realtek.com>
+Signed-off-by: Mehmet Fide <mehmet.fide@screeningeagle.com>
+Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
+Acked-by: Ping-Ke Shih <pkshih@realtek.com>
+Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
+Link: https://patch.msgid.link/20261121191528.591334-2-mehmet.fide@gmail.com
+---
+ drivers/net/wireless/realtek/rtw88/mac80211.c | 8 +++++++-
+ drivers/net/wireless/realtek/rtw88/main.h     | 1 +
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/mac80211.c b/mac80211.c
+index 3029fbdb288a..b14d7fffb98f 100644
+--- a/mac80211.c
++++ b/mac80211.c
+@@ -166,10 +166,16 @@ static int rtw_ops_add_interface(struct ieee80211_hw *hw,
+ 	rtwvif->scan_req = NULL;
+ 	memset(&rtwvif->bfee, 0, sizeof(struct rtw_bfee));
+ 	rtw_txq_init(rtwdev, vif->txq);
+-	INIT_LIST_HEAD(&rtwvif->rsvd_page_list);
+ 
+ 	mutex_lock(&rtwdev->mutex);
+ 
++	if (rtwvif->rsvd_page_inited) {
++		rtw_remove_rsvd_page(rtwdev, rtwvif);
++	} else {
++		INIT_LIST_HEAD(&rtwvif->rsvd_page_list);
++		rtwvif->rsvd_page_inited = true;
++	}
++
+ 	rtwvif->mac_id = rtw_acquire_macid(rtwdev);
+ 	if (rtwvif->mac_id >= RTW_MAX_MAC_ID_NUM) {
+ 		mutex_unlock(&rtwdev->mutex);
+diff --git a/main.h b/main.h
+index 44a1cd6bf740..163651d912de 100644
+--- a/main.h
++++ b/main.h
+@@ -830,6 +830,7 @@ struct rtw_vif {
+ 	u8 bssid[ETH_ALEN];
+ 	u8 port;
+ 	u8 bcn_ctrl;
++	bool rsvd_page_inited;
+ 	struct list_head rsvd_page_list;
+ 	struct ieee80211_tx_queue_params tx_params[IEEE80211_NUM_ACS];
+ 	const struct rtw_vif_port *conf;
