@@ -1,0 +1,55 @@
+Subject: [PATCH] wifi: rtw88: unwind firmware recovery state and station cleanup
+
+Backport Kalpesh Solanki's recovery lifecycle fixes from v6 patches 1
+and 2. Release the restarting state on stop and on a failed start.
+Allow mac80211 to remove a station already removed by a recovery pass
+without freeing its rate mask or releasing its resources a second time.
+
+Link: https://lore.kernel.org/linux-wireless/20261113034704.21283-2-skalpesh942@gmail.com/
+Link: https://lore.kernel.org/linux-wireless/20261113034704.21283-3-skalpesh942@gmail.com/
+---
+diff --git a/mac80211.c b/mac80211.c
+--- a/mac80211.c
++++ b/mac80211.c
+@@ -57,6 +57,8 @@
+ 
+ 	mutex_lock(&rtwdev->mutex);
+ 	ret = rtw_core_start(rtwdev);
++	if (ret)
++		clear_bit(RTW_FLAG_RESTARTING, rtwdev->flags);
+ 	mutex_unlock(&rtwdev->mutex);
+ 
+ 	return ret;
+@@ -67,6 +69,7 @@
+ 	struct rtw_dev *rtwdev = hw->priv;
+ 
+ 	mutex_lock(&rtwdev->mutex);
++	clear_bit(RTW_FLAG_RESTARTING, rtwdev->flags);
+ 	rtw_core_stop(rtwdev);
+ 	mutex_unlock(&rtwdev->mutex);
+ }
+diff --git a/main.c b/main.c
+--- a/main.c
++++ b/main.c
+@@ -386,6 +386,9 @@
+ 
+ 	cancel_work_sync(&si->rc_work);
+ 
++	if (!vif)
++		return;
++
+ 	if (vif->type != NL80211_IFTYPE_STATION || sta->tdls)
+ 		rtw_release_macid(rtwdev, si->mac_id);
+ 	if (fw_exist)
+@@ -395,8 +398,11 @@
+ 		rtw_txq_cleanup(rtwdev, sta->txq[i]);
+ 
+ 	kfree(si->mask);
++	si->mask = NULL;
++	si->use_cfg_mask = false;
+ 
+ 	rtwdev->sta_cnt--;
++	si->vif = NULL;
+ 	rtw_dbg(rtwdev, RTW_DBG_STATE, "sta %pM with macid %d left\n",
+ 		sta->addr, si->mac_id);
+ }

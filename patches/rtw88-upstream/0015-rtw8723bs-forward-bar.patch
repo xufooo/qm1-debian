@@ -1,11 +1,12 @@
-Subject: [EXPERIMENT] wifi: rtw88: 8723bs: forward received BAR frames
+Subject: [PATCH] wifi: rtw88: 8723bs: forward received BAR frames
 
 RTL8723BS currently enables PS-Poll only in its normal control-frame
 filter. mac80211 needs Block Ack Request frames to advance a software
 RX reorder window when the peer skips an earlier sequence number.
 
 Enable only the BAR subtype on RTL8723BS and preserve the existing
-cached filter and monitor override. This is an offline candidate.
+cached filter and monitor override. A QM1 trace confirmed that the BAR
+reaches mac80211 and advances the receive reorder window.
 
 --- a/rtw8723x.c
 +++ b/rtw8723x.c

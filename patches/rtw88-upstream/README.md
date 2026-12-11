@@ -1,19 +1,17 @@
 # rtw88 (upstream tree) — patches for the RTL8723BS module
 
-Six patches that are applied to the **upstream** rtw88 tree before it is
+These patches are applied to the **upstream** rtw88 tree before it is
 compiled into the single out-of-tree module `rtw88_qm1`.
 
 * Base tree: `torvalds/linux` at
   `05441d697f7f9a927264f4058cbbc6a03dfcac9d` (a master snapshot of
   2026-11-03), directory `drivers/net/wireless/realtek/rtw88/`.
-* The patches are a series: apply them **in order** with GNU patch
-  (`patch --batch --forward -p1 < 0001-*.patch`, then 0002 … 0006).
+* Apply the patches in numeric order with GNU patch
+  (`patch --batch --forward -p1 < 0001-*.patch`, then the remaining patches).
   `scripts/build-rtw88-8723bs-module.sh` does this and refuses to build when
   one of them is missing — a missing patch would still produce a module that
   loads and still brings the interface up, but silently without the fix.
-* These patches are **carried patches**, not upstream commits: the mail
-  headers carry no upstream `From <sha>` on purpose.  Where a patch is
-  upstream's, its upstream commit id is named in the body.
+* Upstream commit IDs are recorded in the patch header or description.
 * **The paths inside a patch are relative to the rtw88 directory**
   (`a/sdio.c`, `a/rtw8723b.c`), *not* to the kernel tree.  The build
   script copies the rtw88 sources into one flat directory and applies the
@@ -88,18 +86,12 @@ four weeks of upstream work on exactly this chip.
   (`max_t(u8, rtwdev->hal.rf_path_num, 1)`) for this module, but we take
   the upstream version so the tree matches what upstream runs.
 
-## 0006 — 8723b: stay at 20 MHz until the chip variant can be read
+## 0006 — 8723b: keep the QM1 at 20 MHz
 
 * **Local policy patch**, not an upstream commit.
-* Upstream's 2026-10-20 series (`51abe866522f`, `10d1312f2f19`,
-  `ec2baa4c9317`) reads the package type and the chip variant from the
-  efuse (0x1fb, bits 2:0 and 5:4) and **disables 40 MHz** when the chip
-  turns out to be the RTL8703AS — a variant of the RTL8723BS that does not
-  support 40 MHz at all.  We do not carry those commits: they need the
-  physical map in the `read_efuse` chip operation, which changes the
-  signature of that operation for every chip in the whole rtw88 tree — a
-  backport across the entire driver for one bit of information.
-* So this patch reports 20 MHz only:
+* QM1 advertises 20 MHz only. Upstream disables 40 MHz for the RTL8703AS
+  variant, which does not support it. The QM1 keeps the 20 MHz policy for
+  every variant, independently of the RF package detection in 0011/0012.
 
   ```
   efuse->hw_cap.bw = BIT(RTW_CHANNEL_WIDTH_20);
@@ -114,32 +106,17 @@ four weeks of upstream work on exactly this chip.
   3. On the QM1 this Wi-Fi is the only link — it carries SSH, the time
      sync and the provisioning download.  Stability beats the extra
      throughput of a 40 MHz channel.
-* If the QM1 ever proves that 40 MHz is fine on this module, revert this
-  patch or backport the upstream efuse series properly.
 
-## 0007 — ps: trigger firmware recovery when failing to leave LPS state
+## 0007 — Limit LPS firmware recovery to PCIe
 
-Carried from upstream rtw-next commit `dc16902cad9c` (Kalpesh Solanki,
-2026-11-03).
+The original local backport of `dc16902cad9c` scheduled recovery for
+SDIO after an LPS leave failure. The recovery worker clears CAM keys
+from mac80211's non-sleepable key-iteration context. SDIO register
+access can sleep there. Gate this trigger on PCIe and keep the failure
+warning and register fallback on all transports. A sleep-safe SDIO
+firmware recovery still needs its own implementation.
 
-When the firmware fails to leave the low power state, the driver used to
-log a warning, clear `REG_TCR` and carry on.  The chip was then left in a
-state where later H2C commands fail and TX traffic hangs indefinitely —
-the firmware never comes back on its own.
-
-On the QM1 this is the worst possible failure mode: the Wi-Fi is the
-only network, so a chip that does not come back means the machine has no
-network at all and no way to fix it remotely.  Upstream's fix calls
-`rtw_fw_recovery()`, so the driver resets the hardware and re-syncs by
-itself.
-
-> Earlier revisions of this file claimed this fix was unnecessary because
-> the image disables power saving.  **That was wrong.**  The parameters
-> `rtw_power_mgnt` / `rtw_smart_ps` / `rtw_ips_mode` belong to the
-> in-tree *staging* driver (`r8723bs`); rtw88 does not have them — the
-> shipping module only sets `disable_lps_deep`, which turns off the
-> *deep* low power mode.  The ordinary LPS leave path is still reachable,
-> so the path this fix protects is reachable in the configuration we ship.
+[Upstream recovery review](https://lore.kernel.org/linux-wireless/20261113034704.21283-1-skalpesh942@gmail.com/)
 
 ## 0008 — 8723b: avoid converting RX SNR twice
 
@@ -168,11 +145,13 @@ rekeys, or when we reconnect after the link dropped.  Upstream moves the
 allocation into `SET_KEY` only; `DISABLE_KEY` reuses the existing
 `key->hw_key_idx`.
 
-## Deliberately not carried
+## 0011/0012 — Select the RTL8723B RF table by package type
 
-| Upstream commit | Why not |
-| --- | --- |
-| `51abe866522f`, `10d1312f2f19`, `ec2baa4c9317` (efuse package type / chip variant) | They change the `read_efuse` chip operation for every chip in the tree; too wide a backport for one bit.  Their effect on the bandwidth is approximated by 0006. |
+`ec2baa4c9317` passes the existing physical eFuse buffer to the chip
+callback. `51abe866522f` reads bits 2:0 at address `0x1fb` to set the
+package type used by the RF table matcher. Unrecognized values select the
+default package, as upstream does. The QM1-specific 20 MHz policy still
+applies, so the variant-specific bandwidth patch `10d1312f2f19` is omitted.
 
 ## 0013/0014 — Check SDIO receive entries before decoding
 
@@ -190,6 +169,23 @@ checks the descriptor, its offset and payload, and the firmware event or
 SDIO block padding. This fixes a separate receive-path defect. The cause
 of the observed TID 5 sequence gaps is still undetermined.
 
+## 0015 — Forward BAR frames on RTL8723BS
+
+BAR frames advance mac80211's RX reorder window. The default filter only
+passes PS-Poll. The RTL8723BS-only change adds the BAR subtype to the
+cached normal-mode filter. QM1 A/B tracing verified delivery and a lower
+rate of TID 5 reorder timeouts. A missing frame can still time out when
+the peer sends no BAR.
+
+## 0016 — Unwind firmware recovery state
+
+Backport the first two patches of the reviewed recovery series. Clear
+the restarting flag after start failure and during stop. Check whether
+the station was already removed before repeating teardown, and clear
+freed rate-mask state before the object can be reused.
+
+[Upstream recovery review](https://lore.kernel.org/linux-wireless/20261113034704.21283-1-skalpesh942@gmail.com/)
+
 ## Known gaps — upstream fixes that are not in this tree
 
 The pinned snapshot is a static commit, so it will never pick up later
@@ -200,14 +196,15 @@ and what we did about each one:
 
 | Upstream commit | Date | Subject | Status |
 | --- | --- | --- | --- |
-| `dc16902cad9c` | 2026-11-03 | ps: trigger firmware recovery when failing to leave LPS state | **carried** (0007) |
+| `dc16902cad9c` | 2026-11-03 | ps: trigger firmware recovery when failing to leave LPS state | **carried with PCIe guard** (0007) |
 | `1d72d0db9111` | 2026-10-10 | 8723b: avoid converting RX SNR twice | **carried** (0008) |
 | `b60ee9891e40` | 2026-10-19 | allow key removal when the CAM table is full | **carried** (0009) |
 | `1cca8775c2e5` | 2026-10-09 | 8723b: don't set `channel_invalid` in `query_phy_status()` | **carried** (0004) |
 | `83ca360e8528` | 2026-10-09 | sdio: reject oversized RX packets | **carried** (0002) |
 | `c76f73c36343` | 2026-10-09 | sdio: copy RX status after updating the frequency | **carried** (0003) |
 | `b490cf696ff7` | 2026-10-20 | 8723b: always report a single spatial stream | **carried** (0005) |
-| `51abe866522f`, `10d1312f2f19`, `ec2baa4c9317` | 2026-10-20 | efuse: read the package type / chip variant | not carried (see above) |
+| `ec2baa4c9317`, `51abe866522f` | 2026-10-20 | efuse: pass the physical map and read the package type | **carried** (0011/0012) |
+| `10d1312f2f19` | 2026-10-20 | efuse: read the chip variant to limit channel width | covered by the QM1 20 MHz policy (0006) |
 | `04c998418722` | 2026-11-03 | pci: add DMI quirk for HP Laptop 15s-fr5xxx | not applicable (PCI) |
 | `62e69ef45567` | 2026-11-02 | usb: don't report the aggregation buffer as a frame | not applicable (USB) |
 | `6ac7db1cea43` | 2026-10-23 | pci: wake the TX queues after restart_hw and interface up | not applicable (PCI) |
