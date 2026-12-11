@@ -116,6 +116,13 @@ if grep -q 'channel_invalid' "$WORK/rtw8723b.c"; then
     fail "8723B 仍然在 query_phy_status 里设 channel_invalid —— 接收频率会被写成中心信道，40 MHz 下会被 mac80211 拒收"
 fi
 check "SDIO 的超长 RX 包守卫不在" "$WORK/sdio.c" 'oversized RX packet'
+check "SDIO 未在 RX FIFO 失败时终止中断循环" "$WORK/sdio.c" 'if \(rtw_sdio_rxfifo_recv\(rtwdev, rx_len\)\)'
+_rx_validate_line="$(grep -n 'if (unlikely(!rtw_sdio_rx_valid' "$WORK/sdio.c" | cut -d: -f1 || true)"
+_rx_decode_line="$(grep -n 'ret = rtw_rx_query_rx_desc' "$WORK/sdio.c" | cut -d: -f1 || true)"
+if [ -z "$_rx_validate_line" ] || [ -z "$_rx_decode_line" ] ||
+   [ "$_rx_validate_line" -ge "$_rx_decode_line" ]; then
+    fail "SDIO 必须在解析描述符、PHY 信息和帧头之前检查长度"
+fi
 
 # 固件离开低功耗失败时要能自己恢复 —— 这台机没有网口，芯片不自己爬起来
 # 就等于彻底没网。

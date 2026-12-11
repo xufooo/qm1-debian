@@ -174,6 +174,22 @@ allocation into `SET_KEY` only; `DISABLE_KEY` reuses the existing
 | --- | --- |
 | `51abe866522f`, `10d1312f2f19`, `ec2baa4c9317` (efuse package type / chip variant) | They change the `read_efuse` chip operation for every chip in the tree; too wide a backport for one bit.  Their effect on the bandwidth is approximated by 0006. |
 
+## 0013/0014 — Check SDIO receive entries before decoding
+
+0013 brings in the receive error propagation from Alastair D'Silva's
+[reviewed rtw-next v11 patch](https://lkml.rescloud.iu.edu/hypermail/linux/kernel/2611.2/04856.html).
+Allocation, read and descriptor failures exit the RX loop without
+charging the failed request against the byte budget. The RTL8723BS
+interrupt acknowledgement still follows the existing 8051 path.
+
+0014 moves the size checks ahead of the common RX parser. With 0002
+alone, the parser can inspect PHY information and frame headers before
+the FIFO code checks how many bytes were received. The SDIO guard now
+checks the descriptor, its offset and payload, and the firmware event or
+802.11 header before decoding. It uses the actual aggregate length before
+SDIO block padding. This fixes a separate receive-path defect. The cause
+of the observed TID 5 sequence gaps is still undetermined.
+
 ## Known gaps — upstream fixes that are not in this tree
 
 The pinned snapshot is a static commit, so it will never pick up later

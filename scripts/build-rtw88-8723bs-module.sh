@@ -453,7 +453,9 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0007-trigger-firmware-recovery-when-failing-to-leave-lps-state.patch
 0008-avoid-converting-rx-snr-twice.patch
 0009-allow-key-removal-when-the-cam-table-is-full.patch
-0010-sdio-budget-the-dtim-high-queue.patch"
+0010-sdio-budget-the-dtim-high-queue.patch
+0013-sdio-propagate-rx-fifo-errors.patch
+0014-sdio-validate-rx-entries-before-decoding.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 

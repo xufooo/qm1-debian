@@ -1,0 +1,79 @@
+Subject: [PATCH] rtw88: sdio: validate RX entries before decoding them
+
+The RX parser accesses PHY status and the MAC header before the FIFO
+loop checks the descriptor's size against the bytes left in the
+aggregate. Validate the entry before calling the parser, using bytes
+reported by the device rather than SDIO transfer padding. Validate
+enough bytes for a firmware event header or the 802.11 header and FCS.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1349,6 +1349,39 @@
+ 
+ 	*IEEE80211_SKB_RXCB(skb) = *rx_status;
+ 	ieee80211_rx_irqsafe(rtwdev->hw, skb);
++}
++
++static bool rtw_sdio_rx_valid(struct rtw_dev *rtwdev, const u8 *data,
++			      u32 rx_len, u32 desc_len)
++{
++	const struct rtw_rx_desc *desc = (const struct rtw_rx_desc *)data;
++	const struct ieee80211_hdr *hdr;
++	u32 offset, len;
++
++	if (rx_len < desc_len || rx_len < sizeof(*desc))
++		return false;
++
++	len = le32_get_bits(desc->w0, RTW_RX_DESC_W0_PKT_LEN);
++	offset = desc_len + le32_get_bits(desc->w0, RTW_RX_DESC_W0_SHIFT) +
++		 le32_get_bits(desc->w0, RTW_RX_DESC_W0_DRV_INFO_SIZE) * 8;
++	if (offset + len > rx_len) {
++		rtw_dbg(rtwdev, RTW_DBG_SDIO,
++			"oversized RX packet: %u, %u bytes left\n",
++			offset + len, rx_len);
++		return false;
++	}
++
++	if (le32_get_bits(desc->w2, RTW_RX_DESC_W2_C2H))
++		return len >= sizeof(struct rtw_c2h_cmd);
++
++	if (len < sizeof(hdr->frame_control) + FCS_LEN)
++		return false;
++
++	hdr = (const struct ieee80211_hdr *)(data + offset);
++	if (ieee80211_is_ext(hdr->frame_control))
++		return false;
++
++	return len >= ieee80211_hdrlen(hdr->frame_control) + FCS_LEN;
+ }
+ 
+ static int rtw_sdio_rxfifo_recv(struct rtw_dev *rtwdev, u32 rx_len)
+@@ -1378,6 +1411,13 @@
+ 
+ 	while (true) {
+ 		rx_desc = skb->data;
++		/* The shared parser reads PHY data and the MAC header. */
++		if (unlikely(!rtw_sdio_rx_valid(rtwdev, rx_desc, rx_len,
++						pkt_desc_sz))) {
++			dev_kfree_skb_any(skb);
++			return -EINVAL;
++		}
++
+ 		ret = rtw_rx_query_rx_desc(rtwdev, rx_desc,
+ 					   &pkt_stat, &rx_status);
+ 		if (ret) {
+@@ -1391,14 +1431,6 @@
+ 		curr_pkt_len = ALIGN(pkt_offset + pkt_stat.pkt_len,
+ 				     RTW_SDIO_DATA_PTR_ALIGN);
+ 
+-		if (unlikely(pkt_offset + pkt_stat.pkt_len > rx_len)) {
+-			rtw_dbg(rtwdev, RTW_DBG_SDIO,
+-				"oversized RX packet: %u, %u bytes left\n",
+-				pkt_offset + pkt_stat.pkt_len, rx_len);
+-			dev_kfree_skb_any(skb);
+-			return -EINVAL;
+-		}
+-
+ 		if ((curr_pkt_len + pkt_desc_sz) >= rx_len) {
+ 			/* Use the original skb (with it's adjusted offset)
+ 			 * when processing the last (or even the only) entry to
