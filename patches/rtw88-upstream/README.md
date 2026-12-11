@@ -91,7 +91,7 @@ four weeks of upstream work on exactly this chip.
 * **Local policy patch**, not an upstream commit.
 * QM1 advertises 20 MHz only. Upstream disables 40 MHz for the RTL8703AS
   variant, which does not support it. The QM1 keeps the 20 MHz policy for
-  every variant, independently of the RF package detection in 0011/0012.
+  every variant.
 
   ```
   efuse->hw_cap.bw = BIT(RTW_CHANNEL_WIDTH_20);
@@ -145,14 +145,6 @@ rekeys, or when we reconnect after the link dropped.  Upstream moves the
 allocation into `SET_KEY` only; `DISABLE_KEY` reuses the existing
 `key->hw_key_idx`.
 
-## 0011/0012 — Select the RTL8723B RF table by package type
-
-`ec2baa4c9317` passes the existing physical eFuse buffer to the chip
-callback. `51abe866522f` reads bits 2:0 at address `0x1fb` to set the
-package type used by the RF table matcher. Unrecognized values select the
-default package, as upstream does. The QM1-specific 20 MHz policy still
-applies, so the variant-specific bandwidth patch `10d1312f2f19` is omitted.
-
 ## 0013/0014 — Check SDIO receive entries before decoding
 
 0013 brings in the receive error propagation from Alastair D'Silva's
@@ -203,7 +195,6 @@ and what we did about each one:
 | `83ca360e8528` | 2026-10-09 | sdio: reject oversized RX packets | **carried** (0002) |
 | `c76f73c36343` | 2026-10-09 | sdio: copy RX status after updating the frequency | **carried** (0003) |
 | `b490cf696ff7` | 2026-10-20 | 8723b: always report a single spatial stream | **carried** (0005) |
-| `ec2baa4c9317`, `51abe866522f` | 2026-10-20 | efuse: pass the physical map and read the package type | **carried** (0011/0012) |
 | `10d1312f2f19` | 2026-10-20 | efuse: read the chip variant to limit channel width | covered by the QM1 20 MHz policy (0006) |
 | `04c998418722` | 2026-11-03 | pci: add DMI quirk for HP Laptop 15s-fr5xxx | not applicable (PCI) |
 | `62e69ef45567` | 2026-11-02 | usb: don't report the aggregation buffer as a frame | not applicable (USB) |

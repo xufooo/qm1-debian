@@ -454,8 +454,6 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0008-avoid-converting-rx-snr-twice.patch
 0009-allow-key-removal-when-the-cam-table-is-full.patch
 0010-sdio-budget-the-dtim-high-queue.patch
-0011-pass-the-physical-map-to-read-efuse.patch
-0012-8723b-read-the-package-type-from-efuse.patch
 0013-sdio-propagate-rx-fifo-errors.patch
 0014-sdio-validate-rx-entries-before-decoding.patch
 0015-rtw8723bs-forward-bar.patch
