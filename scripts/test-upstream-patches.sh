@@ -191,5 +191,6 @@ if [ "$_rx_line" -le "$_freq_line" ]; then
 fi
 
 bash "$SCRIPT_DIR/test-rtw88-rx-tail.sh" "$WORK"
+bash "$SCRIPT_DIR/test-rtw88-stop.sh" "$WORK"
 
 log "补丁集全部应用成功，结果也符合预期"

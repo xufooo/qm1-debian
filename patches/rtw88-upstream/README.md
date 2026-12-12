@@ -283,6 +283,22 @@ descriptor decoder, SDIO and handoff. It runs from test-upstream-patches.sh.
 For sanitizers run bash scripts/test-rtw88-rx-tail.sh DIR -fsanitize=address,undefined
 on patched sources. Add -DBASELINE for a tree ending at patch 0023.
 
+## RTL8723BS stop and restart
+
+Patch 0026 disables deferred firmware event work outside the device mutex.
+After power_off has synchronized the SDIO IRQ and stopped the TX handler,
+it discards queued C2H messages, synchronizes the TX report timer and
+returns pending report frames through the existing mac80211 purge path.
+The worker is re-enabled before leaving stop. This only affects 8723BS.
+It neither initiates a restart nor detects firmware stalls.
+
+The stop test extracts rtw_core_stop from the patched tree. Its 256
+schedules cover presence or absence of a deferred event and a pending
+report at four boundaries, assuming no consumer runs before cancellation.
+This deterministic model checks state isolation, not real-time failure
+rates or hardware recovery. Run scripts/test-rtw88-stop.sh DIR -DBASELINE
+against the source through patch 0025 to reproduce leftover state.
+
 ## The vendor fallback tree does not have these
 
 `patches/rtw88/` holds the patches for the *vendor* tree, which is only

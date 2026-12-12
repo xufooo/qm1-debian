@@ -472,7 +472,8 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0022-rtw88-clear-recovery-cam-outside-rcu.patch
 0023-sdio-bound-rx-request-by-fifo.patch
 0024-8723bs-salvage-rx-tail.patch
-0025-8723bs-observe-existing-rx-status.patch"
+0025-8723bs-observe-existing-rx-status.patch
+0026-8723bs-drain-firmware-queues-on-stop.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 
