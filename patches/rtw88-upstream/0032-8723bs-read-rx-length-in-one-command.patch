@@ -1,0 +1,23 @@
+Subject: [PATCH] rtw88: read the powered 8723BS RX request in one command
+
+Use the aligned four-byte local read also used in the vendor 8723BS
+RX DMA drain path. Discard both OQT bytes. Keep the separate HISR
+read before each request and preserve the existing FIFO size guard.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1605,7 +1605,13 @@
+ 	u32 rx_len, hisr, total_rx_bytes = 0;
+ 
+ 	do {
+-		if (rtw_chip_wcpu_8051(rtwdev))
++		/* On powered 8723BS, one aligned CMD53 replaces two CMD52s.
++		 * The upper half is OQT_FREE_PG, never part of the length.
++		 */
++		if (rtw_is_8723bs(rtwdev) &&
++		    test_bit(RTW_FLAG_POWERON, rtwdev->flags))
++			rx_len = rtw_read32(rtwdev, REG_SDIO_RX0_REQ_LEN) & 0xffff;
++		else if (rtw_chip_wcpu_8051(rtwdev))
+ 			rx_len = rtw_read16(rtwdev, REG_SDIO_RX0_REQ_LEN);
+ 		else
+ 			rx_len = rtw_read32(rtwdev, REG_SDIO_RX0_REQ_LEN);

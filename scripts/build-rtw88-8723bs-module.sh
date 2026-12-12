@@ -478,7 +478,8 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0028-8723bs-stop-replaying-failed-writes.patch
 0029-8723bs-skip-empty-hisr-ack.patch
 0030-8723bs-route-voice-to-high-fifo.patch
-0031-8723bs-route-management-to-high-fifo.patch"
+0031-8723bs-route-management-to-high-fifo.patch
+0032-8723bs-read-rx-length-in-one-command.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 

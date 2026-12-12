@@ -359,3 +359,8 @@ chip paths, including address rounding. The management port is unchanged.
 Patch 0031 routes 8723BS management frames to HIGH, matching the
 existing page accounting and three-pipe hardware mapping. Other chips
 keep EXTRA. The management descriptor QSEL stays unchanged.
+
+Patch 0032 uses an aligned 32-bit read for the RX request on powered
+8723BS only. Only the low 16 bits are the length. The upper half holds
+OQT credits. See Realtek's [RX DMA drain](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/sdio_ops.c#L1647-L1652).
+The test exercises the actual ISR with mocked register and FIFO calls.
