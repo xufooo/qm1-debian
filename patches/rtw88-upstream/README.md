@@ -117,7 +117,7 @@ and consecutive C2H failures. Keep the failure warning and register
 fallback on all transports. A sleep-safe SDIO
 firmware recovery still needs its own implementation.
 
-[Upstream recovery review](https://lore.kernel.org/linux-wireless/20261113034704.21283-1-skalpesh942@gmail.com/)
+[Upstream recovery review](https://lore.kernel.org/linux-wireless/?q=m%3A20261113034704.21283-1-skalpesh942*)
 
 ## 0008 — 8723b: avoid converting RX SNR twice
 
@@ -185,7 +185,7 @@ the restarting flag after start failure and during stop. Check whether
 the station was already removed before repeating teardown, and clear
 freed rate-mask state before the object can be reused.
 
-[Upstream recovery review](https://lore.kernel.org/linux-wireless/20261113034704.21283-1-skalpesh942@gmail.com/)
+[Upstream recovery review](https://lore.kernel.org/linux-wireless/?q=m%3A20261113034704.21283-1-skalpesh942*)
 
 ## 0017 — Quiesce SDIO TX when stopping the interface
 

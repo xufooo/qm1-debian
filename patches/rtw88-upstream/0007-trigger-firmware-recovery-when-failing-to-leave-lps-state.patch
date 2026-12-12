@@ -1,5 +1,5 @@
 From 27fdc67865bd04e9e312bff557193ad30ae549b5 Mon Sep 17 00:00:00 2001
-From: Kalpesh Solanki <skalpesh942@gmail.com>
+From: Kalpesh Solanki
 Date: Fri, 13 Nov 2026 09:17:04 +0530
 Subject: [PATCH] wifi: rtw88: ps: trigger firmware recovery only after
  consecutive LPS leave failures on PCI
@@ -35,9 +35,9 @@ support firmware recovery, restrict firmware recovery invocation to
 PCI devices via rtw_hci_type().
 
 Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
-Signed-off-by: Kalpesh Solanki <skalpesh942@gmail.com>
+Signed-off-by: Kalpesh Solanki
 Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
-Link: https://patch.msgid.link/20261113034704.21283-4-skalpesh942@gmail.com
+Link: https://lore.kernel.org/linux-wireless/?q=m%3A20261113034704.21283-4-skalpesh942*
 ---
  drivers/net/wireless/realtek/rtw88/main.c | 2 ++
  drivers/net/wireless/realtek/rtw88/main.h | 1 +

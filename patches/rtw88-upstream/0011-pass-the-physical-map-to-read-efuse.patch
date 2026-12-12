@@ -1,17 +1,17 @@
 From ec2baa4c93179ccbe1ebd49b149aace8dde92f55 Mon Sep 17 00:00:00 2001
-From: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+From: Bitterblue Smith
 Date: Tue, 20 Oct 2026 23:50:34 +0300
 Subject: [PATCH] wifi: rtw88: Pass the physical map to the read_efuse chip op
 
 rtw8723b_read_efuse() will need to read a byte from the physical efuse
 map, so pass the map to the read_efuse chip op.
 
-Signed-off-by: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+Signed-off-by: Bitterblue Smith
 Acked-by: Ping-Ke Shih <pkshih@realtek.com>
 Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
 Tested-by: Luka Gejak <luka.gejak@linux.dev>
 Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
-Link: https://patch.msgid.link/8e47daa4-538d-4e0a-84f9-fd4e91613ff8@gmail.com
+Link: https://lore.kernel.org/linux-wireless/?q=m%3A8e47daa4-538d-4e0a-84f9-fd4e91613ff8*
 ---
  efuse.c    | 2 +-
  main.h     | 2 +-

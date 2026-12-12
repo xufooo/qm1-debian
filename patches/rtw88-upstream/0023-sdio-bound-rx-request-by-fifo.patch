@@ -1,7 +1,7 @@
 Subject: [PATCH] rtw88: sdio: bound RX request before alignment and allocation
 
 Adapted from Maoyi Xie's proposal for rtw-next:
-https://lore.kernel.org/linux-wireless/20261208-rtw88-sdio-rx-len-v1-1-dcaca0b3067a@gmail.com/
+https://lore.kernel.org/linux-wireless/?q=m%3A20261208-rtw88-sdio-rx-len-v1-1-dcaca0b3067a*
 
 Keep the existing ISR error exit and rate limit diagnostics.
 

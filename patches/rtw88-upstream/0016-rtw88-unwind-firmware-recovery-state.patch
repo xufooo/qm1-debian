@@ -5,8 +5,8 @@ and 2. Release the restarting state on stop and on a failed start.
 Allow mac80211 to remove a station already removed by a recovery pass
 without freeing its rate mask or releasing its resources a second time.
 
-Link: https://lore.kernel.org/linux-wireless/20261113034704.21283-2-skalpesh942@gmail.com/
-Link: https://lore.kernel.org/linux-wireless/20261113034704.21283-3-skalpesh942@gmail.com/
+Link: https://lore.kernel.org/linux-wireless/?q=m%3A20261113034704.21283-2-skalpesh942*
+Link: https://lore.kernel.org/linux-wireless/?q=m%3A20261113034704.21283-3-skalpesh942*
 ---
 diff --git a/mac80211.c b/mac80211.c
 --- a/mac80211.c

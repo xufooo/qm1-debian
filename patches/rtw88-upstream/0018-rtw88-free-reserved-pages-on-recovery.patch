@@ -29,7 +29,7 @@ Signed-off-by: Mehmet Fide <mehmet.fide@screeningeagle.com>
 Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
 Acked-by: Ping-Ke Shih <pkshih@realtek.com>
 Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
-Link: https://patch.msgid.link/20261121191528.591334-2-mehmet.fide@gmail.com
+Link: https://lore.kernel.org/linux-wireless/?q=m%3A20261121191528.591334-2-mehmet.fide*
 ---
  drivers/net/wireless/realtek/rtw88/mac80211.c | 8 +++++++-
  drivers/net/wireless/realtek/rtw88/main.h     | 1 +

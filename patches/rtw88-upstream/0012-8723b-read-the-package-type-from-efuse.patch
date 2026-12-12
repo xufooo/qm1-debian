@@ -1,17 +1,17 @@
 From 51abe866522fab1e8344e56742868cf6a6c87b5e Mon Sep 17 00:00:00 2001
-From: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+From: Bitterblue Smith
 Date: Tue, 20 Oct 2026 23:51:49 +0300
 Subject: [PATCH] wifi: rtw88: 8723b: Read the package type from efuse
 
 Some chip package types need different parts of the RF initialisation
 table, so read the package type from efuse.
 
-Signed-off-by: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+Signed-off-by: Bitterblue Smith
 Acked-by: Ping-Ke Shih <pkshih@realtek.com>
 Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
 Tested-by: Luka Gejak <luka.gejak@linux.dev>
 Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
-Link: https://patch.msgid.link/2d1f9c05-4837-4c62-ba27-4275d2cc5d0c@gmail.com
+Link: https://lore.kernel.org/linux-wireless/?q=m%3A2d1f9c05-4837-4c62-ba27-4275d2cc5d0c*
 QM1 backport: keep the existing 20 MHz capability restriction.
 ---
  rtw8723b.c | 29 +++++++++++++++++++
