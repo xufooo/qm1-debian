@@ -86,26 +86,13 @@ four weeks of upstream work on exactly this chip.
   (`max_t(u8, rtwdev->hal.rf_path_num, 1)`) for this module, but we take
   the upstream version so the tree matches what upstream runs.
 
-## 0006 — 8723b: keep the QM1 at 20 MHz
+## 0034 — Detect the 8723B variant and negotiate channel width
 
-* **Local policy patch**, not an upstream commit.
-* QM1 advertises 20 MHz only. Upstream disables 40 MHz for the RTL8703AS
-  variant, which does not support it. The QM1 keeps the 20 MHz policy for
-  every variant, independently of the RF package detection in 0011/0012.
-
-  ```
-  efuse->hw_cap.bw = BIT(RTW_CHANNEL_WIDTH_20);
-  ```
-
-  Reasons:
-  1. Upstream's own series admits that one RTL8723BS variant does not
-     support 40 MHz, and our tree cannot tell that variant apart.
-  2. The community reports for this chip family (the staging `rtl8723bs`
-     driver, whose default is 40 MHz via `rtw_bw_mode=0x01`) are random
-     disconnects at 40 MHz.
-  3. On the QM1 this Wi-Fi is the only link — it carries SSH, the time
-     sync and the provisioning download.  Stability beats the extra
-     throughput of a 40 MHz channel.
+This replaces the retired 0006 blanket HT20 restriction. Following
+[upstream 10d1312f2f19](https://github.com/torvalds/linux/commit/10d1312f2f19),
+bits 5:4 of physical eFuse byte 0x1fb identify the variant. Only the
+SDIO RTL8703AS (2) loses HT40. Package bits 2:0 are independent.
+The AP, regulatory rules and mac80211 determine the negotiated width.
 
 ## 0007 — Limit LPS firmware recovery to PCIe
 
@@ -225,7 +212,7 @@ and what we did about each one:
 | `c76f73c36343` | 2026-10-09 | sdio: copy RX status after updating the frequency | **carried** (0003) |
 | `b490cf696ff7` | 2026-10-20 | 8723b: always report a single spatial stream | **carried** (0005) |
 | `ec2baa4c9317`, `51abe866522f` | 2026-10-20 | efuse: pass the physical map and read the package type | **carried** (0011/0012) |
-| `10d1312f2f19` | 2026-10-20 | efuse: read the chip variant to limit channel width | covered by the QM1 20 MHz policy (0006) |
+| `10d1312f2f19` | 2026-10-20 | efuse: read the chip variant to limit channel width | backported as 0034 |
 | `04c998418722` | 2026-11-03 | pci: add DMI quirk for HP Laptop 15s-fr5xxx | not applicable (PCI) |
 | `62e69ef45567` | 2026-11-02 | usb: don't report the aggregation buffer as a frame | not applicable (USB) |
 | `6ac7db1cea43` | 2026-10-23 | pci: wake the TX queues after restart_hw and interface up | not applicable (PCI) |

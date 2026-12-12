@@ -1,0 +1,65 @@
+From 10d1312f2f19da4c9eb29d5f98b927b36b05d2dd Mon Sep 17 00:00:00 2001
+From: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+Date: Tue, 20 Oct 2026 23:53:23 +0300
+Subject: [PATCH] wifi: rtw88: 8723b: Read the chip variant from efuse
+
+The RTL8703AS appears to be a variant of RTL8723BS which doesn't support
+40 MHz channel width, so read the chip variant from efuse and disable
+support for 40 MHz.
+
+Signed-off-by: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+Acked-by: Ping-Ke Shih <pkshih@realtek.com>
+Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
+Tested-by: Luka Gejak <luka.gejak@linux.dev>
+Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
+Link: https://patch.msgid.link/a551ce83-278b-4844-98c5-95e0ada3596a@gmail.com
+---
+ rtw8723b.c | 13 +++++++++++++
+ rtw8723b.h |  3 +++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/rtw8723b.c b/rtw8723b.c
+index f4c756692da9a8..f2164a7333e6a8 100644
+--- a/rtw8723b.c
++++ b/rtw8723b.c
+@@ -2369,6 +2369,18 @@ static void rtw8723b_read_package_type(struct rtw_dev *rtwdev, u8 *phy_map)
+ 	}
+ }
+ 
++static void rtw8723b_read_chip_variant(struct rtw_dev *rtwdev, u8 *phy_map)
++{
++	u8 val_1fb, variant;
++
++	val_1fb = phy_map[RTW8723B_EFUSE_PACKAGE_TYPE];
++	variant = u8_get_bits(val_1fb, RTW8723B_VARIANT_MASK);
++
++	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_SDIO &&
++	    variant == RTW8723B_VARIANT_8703AS)
++		rtwdev->efuse.hw_cap.bw &= ~BIT(RTW_CHANNEL_WIDTH_40);
++}
++
+ static int rtw8723b_read_efuse(struct rtw_dev *rtwdev, u8 *log_map, u8 *phy_map)
+ {
+ 	struct rtw_efuse *efuse = &rtwdev->efuse;
+@@ -2395,6 +2407,7 @@ static int rtw8723b_read_efuse(struct rtw_dev *rtwdev, u8 *log_map, u8 *phy_map)
+ 			   BIT(RTW_CHANNEL_WIDTH_40);
+ 
+ 	rtw8723b_read_package_type(rtwdev, phy_map);
++	rtw8723b_read_chip_variant(rtwdev, phy_map);
+ 
+ 	return 0;
+ }
+diff --git a/rtw8723b.h b/rtw8723b.h
+index 11e5294fc02849..115ff1db3ae019 100644
+--- a/rtw8723b.h
++++ b/rtw8723b.h
+@@ -19,6 +19,9 @@ enum rtw8723b_package_type {
+ 
+ #define RTW8723B_EFUSE_PACKAGE_TYPE	0x1fb
+ #define RTW8723B_PACKAGE_TYPE_MASK	GENMASK(2, 0)
++#define RTW8723B_VARIANT_MASK		GENMASK(5, 4)
++#define RTW8723B_VARIANT_8723BS		0x3
++#define RTW8723B_VARIANT_8703AS		0x2
+ 
+ extern const struct rtw_chip_info rtw8723b_hw_spec;
+ 

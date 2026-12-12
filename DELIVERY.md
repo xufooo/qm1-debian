@@ -300,7 +300,7 @@ stub 就没有 DNS，NTP 解析不了域名 → 时钟停在 1970 → HTTPS 全�
 | 内核套数 | `/lib/modules` 下只允许有一套内核（签名版和 `-unsigned` 互 Conflicts，多一套就会让模块 vermagic 对不上） |
 | Wi-Fi 卡 | `/sys/bus/sdio/devices/` 里必须枚举到 `sdio:c00v024CdB723`（class 可变化；注意 vendor 是 `024C`、device 是 `B723`，中间那个 `d` 是**小写**），且它的 `driver` 软链要指向 `rtw88_qm1` —— 「卡枚举出来了但没人认领」和「内核根本没认出这张卡」是两回事，修法完全不同 |
 | 出货模块 | `modinfo` 的 alias 必须认领 `v024CdB723`、vermagic 必须等于当前内核 ABI、`MODULE_FIRMWARE` 列出的每个固件文件都必须真的在 `/lib/firmware/` 下 |
-| Wi-Fi 信道宽度 | `iw dev <接口> link` 的 width 必须是 **20 MHz**（接口名以 `ip -br link` / `/sys/class/net/*/wireless` 看到的为准，不一定是 `wlan0`） —— 出货模块带的是"把芯片能力收窄到 20 MHz"那条策略补丁（`patches/rtw88-upstream/0006`），40 MHz 在这个芯片变体上不支持，且是社区里"随机断连"的来源 |
+| Wi-Fi 信道宽度 | 用 `iw dev <接口> info` 核对实际宽度。RTL8723BS 可协商 20 或 40 MHz，RTL8703AS 仅支持 20 MHz。用 `iw phy` 检查驱动声明的能力。 |
 | 蓝牙 | ACPI 里必须有 `OBDA8723`/`OBDA0623` 的 HID；有 HID 没 `hci0` 时检查 UART 父控制器、H5 serdev 子设备、GPIO 依赖与固件日志；没有 HID 时检查 ACPI 状态和枚举。不能直接推断抢占或要求 DSDT 覆盖；故障线索写入持久标记及 `/run/qm1-bluetooth.failed` |
 
 > 为什么"网络没连上"不许拖住开机：发行版的 `systemd-networkd-wait-online`

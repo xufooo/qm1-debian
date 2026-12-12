@@ -453,7 +453,6 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0003-rtw88-sdio-copy-rx-status-after-updating-the-frequency.patch
 0004-rtw88-8723b-do-not-set-channel-invalid-in-query-phy-status.patch
 0005-rtw88-8723b-always-report-a-single-spatial-stream.patch
-0006-rtw88-8723b-stay-at-20mhz-until-the-chip-variant-can-be-read.patch
 0007-trigger-firmware-recovery-when-failing-to-leave-lps-state.patch
 0008-avoid-converting-rx-snr-twice.patch
 0009-allow-key-removal-when-the-cam-table-is-full.patch
@@ -479,7 +478,8 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0029-8723bs-skip-empty-hisr-ack.patch
 0030-8723bs-route-voice-to-high-fifo.patch
 0031-8723bs-route-management-to-high-fifo.patch
-0032-8723bs-read-rx-length-in-one-command.patch"
+0032-8723bs-read-rx-length-in-one-command.patch
+0034-8723b-read-chip-variant-from-efuse.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 

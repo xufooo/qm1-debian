@@ -109,13 +109,11 @@ check() {  # check <说明> <文件> <正则>
 }
 check "8723B 的空间流数没有固定成 1" "$WORK/rtw8723b.c" 'hw_cap\.nss = 1;'
 check "8723B 的天线数没有固定成 1" "$WORK/rtw8723b.c" 'hw_cap\.ant_num = 1;'
-check "8723B 的信道宽度没有收窄成 20 MHz" "$WORK/rtw8723b.c" 'hw_cap\.bw = BIT\(RTW_CHANNEL_WIDTH_20\);'
 check "eFuse 回调没有收到物理映射" "$WORK/efuse.c" 'ops->read_efuse\(rtwdev, log_map, phy_map\)'
 check "8723B 未从物理 eFuse 读取封装" "$WORK/rtw8723b.c" 'rtw8723b_read_package_type\(rtwdev, phy_map\);'
 check "8723B 未保留未知封装的默认值" "$WORK/rtw8723b.c" 'hal->pkg_type = RTW8723B_PACKAGE_DEFAULT;'
-if grep -qE 'hw_cap\.bw = .*BIT\(RTW_CHANNEL_WIDTH_40\)' "$WORK/rtw8723b.c"; then
-    fail "8723B 仍然会启用 40 MHz —— 这台机的 Wi-Fi 是唯一链路，不能冒这个险"
-fi
+check "未读取芯片变体" "$WORK/rtw8723b.c" 'rtw8723b_read_chip_variant\(rtwdev, phy_map\);'
+bash "$SCRIPT_DIR/test-rtw88-width.sh" "$WORK"
 if grep -q 'channel_invalid' "$WORK/rtw8723b.c"; then
     fail "8723B 仍然在 query_phy_status 里设 channel_invalid —— 接收频率会被写成中心信道，40 MHz 下会被 mac80211 拒收"
 fi

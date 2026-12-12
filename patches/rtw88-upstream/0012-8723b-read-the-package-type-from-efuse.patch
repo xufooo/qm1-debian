@@ -12,7 +12,6 @@ Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
 Tested-by: Luka Gejak <luka.gejak@linux.dev>
 Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
 Link: https://lore.kernel.org/linux-wireless/?q=m%3A2d1f9c05-4837-4c62-ba27-4275d2cc5d0c*
-QM1 backport: keep the existing 20 MHz capability restriction.
 ---
  rtw8723b.c | 29 +++++++++++++++++++
  rtw8723b.h | 11 +++++++
@@ -56,8 +55,8 @@ index b2431b2e50e1..f4c756692da9 100644
  static int rtw8723b_read_efuse(struct rtw_dev *rtwdev, u8 *log_map, u8 *phy_map)
  {
  	struct rtw_efuse *efuse = &rtwdev->efuse;
-@@ -2367,5 +2394,7 @@ static int rtw8723b_read_efuse(struct rtw_dev *rtwdev, u8 *log_map, u8 *phy_map)
- 	efuse->hw_cap.bw = BIT(RTW_CHANNEL_WIDTH_20);
+@@ -2368,5 +2395,7 @@ static int rtw8723b_read_efuse(struct rtw_dev *rtwdev, u8 *log_map, u8 *phy_map)
+ 			   BIT(RTW_CHANNEL_WIDTH_40);
  
 +	rtw8723b_read_package_type(rtwdev, phy_map);
 +
