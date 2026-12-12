@@ -77,7 +77,8 @@ static void consume(struct sk_buff *s, u32 offset, struct rtw_rx_pkt_stat *p)
 #define rtw_sdio_readl(d,a,e) (reads++, *(e)=ioerr, value)
 #define rtw_sdio_indirect_read32 rtw_sdio_readl
 #define rtw_warn(...) ((void)0)
-#define rtw_dbg_is_enabled(d,m) debug
+#define RTW_DBG_RX_HEALTH 0x00100000u
+#define READ_ONCE(x) (debug ? RTW_DBG_RX_HEALTH : 0u)
 #define REG_SDIO_HISR 0x18
 #define REG_SDIO_HISR_RXFOVW 32
 #define REG_SDIO_HISR_RXERR 8
@@ -86,7 +87,7 @@ static void consume(struct sk_buff *s, u32 offset, struct rtw_rx_pkt_stat *p)
 #define BIT_MASK_HT_CRC_OK 0xffffu
 #define BIT_MASK_HT_CRC_ERR 0xffff0000u
 #define u32_get_bits(v,m) (((v)&(m))/((m)&-(m)))
-#define rtw_dbg(d,m,...) snprintf(logbuf,sizeof(logbuf),__VA_ARGS__)
+#define dev_info(d,...) snprintf(logbuf,sizeof(logbuf),__VA_ARGS__)
 
 #include "rx-functions.h"
 

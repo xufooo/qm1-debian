@@ -30,7 +30,7 @@ when logging is off. Do not change the interrupt mask or RX filters.
  		rtw_warn(rtwdev, "sdio read32 failed (0x%x): %d", addr, ret);
 +
 +	/* Observe only the existing reads. A latched HISR bit may recur. */
-+	if (unlikely(rtw_dbg_is_enabled(rtwdev, RTW_DBG_RX_HEALTH)) &&
++	if (unlikely(READ_ONCE(rtw_debug_mask) & RTW_DBG_RX_HEALTH) &&
 +	    rtw_is_8723bs(rtwdev)) {
 +		if (ret) {
 +			atomic_inc(&rtwsdio->rx_read_errors);
@@ -44,7 +44,7 @@ when logging is off. Do not change the interrupt mask or RX filters.
 +					atomic_inc(&rtwsdio->rx_error_samples);
 +			}
 +		} else if (reg == REG_HT_CRC32_CNT_11N) {
-+			rtw_dbg(rtwdev, RTW_DBG_RX_HEALTH,
++			dev_info(rtwdev->dev,
 +				"rx_health ht_ok=%u ht_err=%u ovf_samples=%d err_samples=%d read_err=%d tail_saved=%d tail_lost=%d\n",
 +				u32_get_bits(val, BIT_MASK_HT_CRC_OK),
 +				u32_get_bits(val, BIT_MASK_HT_CRC_ERR),

@@ -424,6 +424,10 @@ EOF
 
     [ -f "$mod/rtw88_qm1.ko" ] || { warn "upstream build produced no module"; return 1; }
     MOD_DIR="$mod"
+    if ! LC_ALL=C grep -aFq 'rx_health ht_ok=' "$mod/rtw88_qm1.ko"; then
+        warn "upstream module missing gated RX health output"
+        return 1
+    fi
     MOD_NAMES="rtw88_qm1.ko"
     OWN_SYMVERS="$mod/Module.symvers"
     return 0

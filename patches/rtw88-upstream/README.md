@@ -269,7 +269,7 @@ split when the remaining bytes fit in less space than the current entry.
 The original buffer goes to the current frame. The independent copy of
 the tail passes through the same descriptor checks as a normal split.
 
-Patch 0025 uses debug mask 0x00100000 with CONFIG_RTW88_DEBUG.
+Patch 0025 uses debug mask 0x00100000 even when CONFIG_RTW88_DEBUG is off.
 Each existing HT counter read (0xf90) reports hardware OK/error fields
 for the current sampling window. These include HT traffic across TIDs.
 The cumulative HISR samples can count a latched bit repeatedly. Read
