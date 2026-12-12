@@ -1,0 +1,19 @@
+Subject: [PATCH] rtw88: trial a lower SDIO RX DMA threshold on RTL8723BS
+
+Use the vendor 4 KiB threshold without changing the aggregation
+timeout or the negotiated over-the-air AMPDU limit. On QM1, 578
+of 604 rising RXFOVW samples followed reads above 6 KiB. This is
+an experiment to check the tradeoff against extra SDIO commands.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -999,7 +999,8 @@
+ 	case RTW_CHIP_TYPE_8703B:
+ 	case RTW_CHIP_TYPE_8821A:
+ 	case RTW_CHIP_TYPE_8812A:
+-		size = 0x6;
++		/* Begin draining 8723BS sooner, keeping its timeout. */
++		size = rtw_is_8723bs(rtwdev) ? 0x4 : 0x6;
+ 		timeout = 0x6;
+ 		break;
+ 	case RTW_CHIP_TYPE_8723D:
