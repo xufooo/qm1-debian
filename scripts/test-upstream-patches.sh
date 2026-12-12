@@ -192,6 +192,7 @@ bash "$SCRIPT_DIR/test-rtw88-rx-tail.sh" "$WORK"
 bash "$SCRIPT_DIR/test-rtw88-stop.sh" "$WORK"
 bash "$SCRIPT_DIR/test-rtw88-tx.sh" "$WORK"
 bash "$SCRIPT_DIR/test-rtw88-ports.sh" "$WORK"
+bash "$SCRIPT_DIR/test-rtw88-credit.sh" "$WORK"
 bash "$SCRIPT_DIR/test-rtw88-rx-length.sh" "$WORK"
 
 log "补丁集全部应用成功，结果也符合预期"

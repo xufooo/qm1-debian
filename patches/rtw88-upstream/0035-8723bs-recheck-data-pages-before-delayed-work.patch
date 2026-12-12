@@ -1,0 +1,23 @@
+Subject: [PATCH] rtw88: recheck 8723BS data page credits before delayed work
+
+Allow one short wait on a page shortage before the existing delayed
+work fallback. The credit mutex serializes the check and debit. Do not
+retry OQT timeouts or bus writes here. Leave firmware queues alone.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -904,6 +904,14 @@
+ 	guard(mutex)(&rtwsdio->tx_credit_lock);
+ 
+ 	ret = rtw_sdio_check_free_txpg(rtwdev, queue, txsize);
++	/* A delayed retry can cost several ms at HZ=250. Recheck
++	 * data credits once before falling back to delayed work.
++	 * No SDIO host is held and no write has been attempted.
++	 */
++	if (ret == -EBUSY && queue <= RTW_TX_QUEUE_VO) {
++		usleep_range(200, 400);
++		ret = rtw_sdio_check_free_txpg(rtwdev, queue, txsize);
++	}
+ 	if (ret)
+ 		return ret;
+ 

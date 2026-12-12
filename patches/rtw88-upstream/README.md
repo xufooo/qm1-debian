@@ -351,3 +351,9 @@ Patch 0032 uses an aligned 32-bit read for the RX request on powered
 8723BS only. Only the low 16 bits are the length. The upper half holds
 OQT credits. See Realtek's [RX DMA drain](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/sdio_ops.c#L1647-L1652).
 The test exercises the actual ISR with mocked register and FIFO calls.
+
+Patch 0035 rechecks data page credits once after 200–400 µs when
+8723BS runs short before a write. If still busy, the existing delayed
+work retry applies. The delay is experimental. The [vendor driver](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/rtl8723bs_xmit.c#L86-L114)
+also refreshes credits before deferring. Test the pre-write check
+separately from OQT starvation and errors returned by bus writes.
