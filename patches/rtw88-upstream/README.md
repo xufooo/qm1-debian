@@ -363,6 +363,12 @@ The 8051 still requires RX_REQUEST for each FIFO access. This is a
 separate experiment from the [88xx optimization](https://lists.openwall.net/linux-kernel/2026/11/16/3268).
 The default rx_pair=0 keeps separate reads. Mode 1 compares active pairs
 with the normal reads and never acts on the pair. Mode 2 still requires
-4,096 matches since start before use. An invalid pair or a transfer error
+16,384 matches since start before use. An invalid pair or a transfer error
 disables the experiment until reprobe. The RX health diagnostic retains
 its original individual register reads. No on-disk settings are needed.
+
+Patch 0038 discards a transient zero-length snapshot and goes back
+through the normal separate status and length checks. It verifies all
+size changes plus one in 64 repeated sizes. A disagreement on a
+nonzero length still disables paired reads. Sampling does not prove the
+device always presents a coherent pair: keep the optimization opt-in.

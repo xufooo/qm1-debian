@@ -6,7 +6,7 @@
 typedef uint32_t u32;
 struct rtw_sdio {
 	u32 *rx_pair;
-	u32 rx_pair_matches;
+	u32 rx_pair_matches, rx_pair_repeat;
 	int rx_pair_failed, sdio_func;
 };
 struct chip { u32 rx_pkt_desc_sz, rxff_size; };
@@ -96,7 +96,7 @@ static void test_pair(void)
 		bus.rx_pair = i & 32 ? pair : NULL;
 		bus.rx_pair_failed = !!(i & 64);
 		pair_reads = 0;
-		assert(rtw_sdio_next_rx(&d, &next) == status);
+		assert(rtw_sdio_next_rx(&d, 64, &next) == status);
 		assert(pair_reads == (i == 45 || i == 46));
 		assert(next == (pair_reads ? 64U : 0U));
 	}
@@ -105,12 +105,12 @@ static void test_pair(void)
 	rtw_debug_mask = 0;
 	rtw_sdio_rx_pair = 1;
 	paired_status = 0; /* new request between observations */
-	assert(rtw_sdio_next_rx(&d, &next) == 1 && !next);
+	assert(rtw_sdio_next_rx(&d, 64, &next) == 1 && !next);
 	assert(!bus.rx_pair_matches && !bus.rx_pair_failed);
 	paired_status = 0x21;
 	for (u32 i = 0; i < RTW_SDIO_PAIR_MIN + 8; i++) {
 		checks = wide = 0;
-		assert(rtw_sdio_next_rx(&d, &next) == 1 && next == 64);
+		assert(rtw_sdio_next_rx(&d, 64, &next) == 1 && next == 64);
 		assert(checks == 1 && wide == 1);
 	}
 	assert(enabled == 1 && bus.rx_pair_matches == RTW_SDIO_PAIR_MIN);
@@ -118,11 +118,29 @@ static void test_pair(void)
 	checks = wide = 0;
 	for (u32 n = 0; n < 65536; n++) {
 		paired_size = (n << 16) | 64;
-		assert(rtw_sdio_next_rx(&d, &next) == 0x21 && next == 64);
+		assert(rtw_sdio_next_rx(&d, 64, &next) == 0x21 && next == 64);
 	}
 	paired_status = 0;
-	assert(!rtw_sdio_next_rx(&d, &next) && !next);
-	assert(!checks && !wide);
+	assert(!rtw_sdio_next_rx(&d, 64, &next) && !next);
+	assert(!checks && wide == 1024);
+	/* A transient zero must trigger a fresh split read. */
+	paired_status = 1;
+	paired_size = 0xabcd0000;
+	checks = wide = 0;
+	assert(rtw_sdio_next_rx(&d, 64, &next) == 1 && !next);
+	assert(!bus.rx_pair_failed && checks == 1 && !wide);
+	status = 0;
+	assert(!rtw_sdio_next_rx(&d, 64, &next) && !next);
+	assert(!bus.rx_pair_failed);
+	status = 1;
+	paired_size = raw = 6458;
+	assert(rtw_sdio_next_rx(&d, 64, &next) == 1 && next == 6458);
+	assert(wide == 1);
+	raw = 1520;
+	assert(rtw_sdio_next_rx(&d, 64, &next) == 1 && !next);
+	assert(bus.rx_pair_failed);
+	bus.rx_pair_failed = 0;
+	bus.rx_pair_repeat = 1;
 	/* The normal entry read and final budget check are not folded. */
 	paired_status = 1;
 	raw = paired_size = 16384;
@@ -138,12 +156,12 @@ static void test_pair(void)
 		paired_size = fail == 2 ? 23 : fail == 3 ? 16385 : 16384;
 		status = fail == 4 ? 0 : fail == 5 ? U32_MAX : 1;
 		raw = fail == 6 ? 640 : 16384;
-		assert(rtw_sdio_next_rx(&d, &next) == status && !next);
+		assert(rtw_sdio_next_rx(&d, 64, &next) == status && !next);
 		assert(bus.rx_pair_failed && pair_reads == 1);
-		assert(rtw_sdio_next_rx(&d, &next) == status && !next);
+		assert(rtw_sdio_next_rx(&d, 64, &next) == status && !next);
 		assert(pair_reads == 1);
 	}
-	assert(warnings == 7);
+	assert(warnings == 8);
 	puts("RX pair: eligibility, live recheck, OQT isolation, IRQ gating and failover passed");
 }
 int main(void)
