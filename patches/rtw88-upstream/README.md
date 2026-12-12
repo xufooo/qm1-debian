@@ -345,3 +345,13 @@ image that ships the staging driver with its known permanent-hang paths.
 Compilation, symbol CRC checks and effective SDIO autoload/dependency
 resolution are covered by CI. They do not prove module probe or traffic
 on the physical controller; that requires device evidence.
+
+## RTL8723BS interrupt acknowledgements and voice traffic
+
+Patch 0029 skips empty HISR acknowledgements. The RX request remains
+hardware-cleared. Nonzero status and other chips keep the existing path.
+
+Patch 0030 moves VO to the high SDIO port and high free-page pool on
+8723BS, matching the SDIO row in rqpn_table_8723b and Realtek's normal
+three-pipe mapping. The port test compares all eight queues and both
+chip paths, including address rounding. The management port is unchanged.

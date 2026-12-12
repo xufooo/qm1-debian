@@ -1,0 +1,43 @@
+Subject: [PATCH] rtw88: match 8723BS VO port and credits to the DMA map
+
+The SDIO row of rqpn_table_8723b maps VO to HIGH. The generic
+SDIO TX dispatcher used NORMAL for both VO and VI. On RTL8723BS
+a controlled VO probe reproduced TXDMA_STATUS bit 10 on 90 of
+90 transmissions. Route VO to HIGH and charge the same pool for
+the free-page check and the post-write debit. Leave VI unchanged.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -513,8 +513,15 @@
+ 		txaddr = FIELD_PREP(REG_SDIO_CMD_ADDR_MSK,
+ 				    REG_SDIO_CMD_ADDR_TXFF_HIGH);
+ 		break;
++	case RTW_TX_QUEUE_VO:
++		/* Match the 8723BS VO mapping in rqpn_table_8723b[0]. */
++		if (rtw_is_8723bs(rtwdev)) {
++			txaddr = FIELD_PREP(REG_SDIO_CMD_ADDR_MSK,
++					    REG_SDIO_CMD_ADDR_TXFF_HIGH);
++			break;
++		}
++		fallthrough;
+ 	case RTW_TX_QUEUE_VI:
+-	case RTW_TX_QUEUE_VO:
+ 		txaddr = FIELD_PREP(REG_SDIO_CMD_ADDR_MSK,
+ 				    REG_SDIO_CMD_ADDR_TXFF_NORMAL);
+ 		break;
+@@ -688,7 +695,6 @@
+ 
+ 	switch (queue) {
+ 	case RTW_TX_QUEUE_VI:
+-	case RTW_TX_QUEUE_VO:
+ 		return &rtwsdio->free_pg_normal;
+ 	case RTW_TX_QUEUE_BE:
+ 	case RTW_TX_QUEUE_BK:
+@@ -697,6 +703,7 @@
+ 	case RTW_TX_QUEUE_H2C:
+ 	case RTW_TX_QUEUE_HI0:
+ 	case RTW_TX_QUEUE_MGMT:
++	case RTW_TX_QUEUE_VO:
+ 		return &rtwsdio->free_pg_high;
+ 	default:
+ 		return NULL;
