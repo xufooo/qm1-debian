@@ -355,3 +355,7 @@ Patch 0030 moves VO to the high SDIO port and high free-page pool on
 8723BS, matching the SDIO row in rqpn_table_8723b and Realtek's normal
 three-pipe mapping. The port test compares all eight queues and both
 chip paths, including address rounding. The management port is unchanged.
+
+Patch 0031 routes 8723BS management frames to HIGH, matching the
+existing page accounting and three-pipe hardware mapping. Other chips
+keep EXTRA. The management descriptor QSEL stays unchanged.

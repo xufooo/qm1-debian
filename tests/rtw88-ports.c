@@ -22,7 +22,10 @@ int main(void)
 	for (int target=0;target<2;target++) {
 		d.target=target;
 #ifndef BASELINE
-		if (target) ports[RTW_TX_QUEUE_VO]=4;
+		if (target) {
+			ports[RTW_TX_QUEUE_VO]=4;
+			ports[RTW_TX_QUEUE_MGMT]=4;
+		}
 #endif
 		for (unsigned q=0;q<RTK_MAX_TX_QUEUE_NUM;q++) {
 			for (unsigned n=1;n<=8192;n++)
