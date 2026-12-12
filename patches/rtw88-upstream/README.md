@@ -364,3 +364,10 @@ The data worker checks again under the mutex; no write is replayed.
 The root-only credit_wait_us parameter sets the lower bound of that
 sleep, with 200 us of slack. The default and out-of-range fallback
 are 200 us; the upper setting is 1200 us. It is not a busy loop.
+
+Patch 0040 adds an opt-in retry_before_tick comparison at the default
+200 us setting only. After a second page shortage on BE, an already
+pending kick is left alone. Otherwise the single TX worker sleeps once
+for 800–1000 us outside the host and mutex. Stop or a fresh kick skips
+the extra read. A continued shortage still uses delayed work. OQT and
+port errors are never retried by this check.

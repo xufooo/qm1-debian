@@ -1,0 +1,46 @@
+Subject: [PATCH] rtw88: test a bounded BE page recheck before the retry timer
+
+While an immediate kick is pending retain the existing retry. Otherwise
+let the dedicated worker sleep once without the host or credit lock.
+Recheck stop and pending work before any further I/O. This opt-in path
+only runs before OQT consumption and before the first bus write.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -32,4 +32,8 @@
+ module_param_named(credit_wait_us, rtw_sdio_credit_wait_us, uint, 0600);
+ MODULE_PARM_DESC(credit_wait_us, "8723BS data-page recheck delay in us (200-1200)");
++
++static bool rtw_sdio_retry_before_tick;
++module_param_named(retry_before_tick, rtw_sdio_retry_before_tick, bool, 0600);
++MODULE_PARM_DESC(retry_before_tick, "8723BS: one bounded BE page recheck before delayed retry");
+ 
+ static bool rtw_sdio_is_bus_addr(u32 addr)
+@@ -926,4 +930,27 @@
+ 		mutex_lock(&rtwsdio->tx_credit_lock);
+ 		ret = rtw_sdio_check_free_txpg(rtwdev, queue, txsize);
++
++		/* A pending kick already provides an immediate retry. Only
++		 * cover a BE page shortage that would otherwise reach the
++		 * one-tick timer. This never retries an OQT or port error.
++		 */
++		if (ret == -EBUSY && queue == RTW_TX_QUEUE_BE && wait == 200 &&
++		    READ_ONCE(rtw_sdio_retry_before_tick) &&
++		    !delayed_work_pending(&rtwsdio->tx_handler_data->work)) {
++			mutex_unlock(&rtwsdio->tx_credit_lock);
++			usleep_range(800, 1000);
++			mutex_lock(&rtwsdio->tx_credit_lock);
++
++			/* Stop synchronizes with this worker. Do not issue
++			 * another read or write if it stopped while we slept.
++			 */
++			scoped_guard(mutex, &rtwsdio->irq_lock) {
++				if (!rtwsdio->running)
++					return -EBUSY;
++			}
++			if (delayed_work_pending(&rtwsdio->tx_handler_data->work))
++				return -EBUSY;
++			ret = rtw_sdio_check_free_txpg(rtwdev, queue, txsize);
++		}
+ 	}
+ 	if (ret)

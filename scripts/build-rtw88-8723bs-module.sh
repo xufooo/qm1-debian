@@ -481,7 +481,8 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0032-8723bs-read-rx-length-in-one-command.patch
 0034-8723b-read-chip-variant-from-efuse.patch
 0035-8723bs-recheck-data-pages-before-delayed-work.patch
-0039-8723bs-bound-tx-credit-sleep.patch"
+0039-8723bs-bound-tx-credit-sleep.patch
+0040-8723bs-recheck-before-one-tick.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 
