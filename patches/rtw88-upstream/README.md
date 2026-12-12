@@ -364,8 +364,3 @@ Patch 0032 uses an aligned 32-bit read for the RX request on powered
 8723BS only. Only the low 16 bits are the length. The upper half holds
 OQT credits. See Realtek's [RX DMA drain](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/sdio_ops.c#L1647-L1652).
 The test exercises the actual ISR with mocked register and FIFO calls.
-
-Patch 0033 trials the 8723BS RX DMA threshold of 4 KiB with the
-existing timeout of 6. This isolates the size field from the timeout
-change in the [vendor alternative](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/sdio_halinit.c#L562-L567).
-The threshold is not a hard cap on FIFO request lengths.
