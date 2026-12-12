@@ -1,5 +1,5 @@
 From 10d1312f2f19da4c9eb29d5f98b927b36b05d2dd Mon Sep 17 00:00:00 2001
-From: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+From: Bitterblue Smith
 Date: Tue, 20 Oct 2026 23:53:23 +0300
 Subject: [PATCH] wifi: rtw88: 8723b: Read the chip variant from efuse
 
@@ -7,12 +7,12 @@ The RTL8703AS appears to be a variant of RTL8723BS which doesn't support
 40 MHz channel width, so read the chip variant from efuse and disable
 support for 40 MHz.
 
-Signed-off-by: Bitterblue Smith <rtl8821cerfe2@gmail.com>
+Signed-off-by: Bitterblue Smith
 Acked-by: Ping-Ke Shih <pkshih@realtek.com>
 Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
 Tested-by: Luka Gejak <luka.gejak@linux.dev>
 Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
-Link: https://patch.msgid.link/a551ce83-278b-4844-98c5-95e0ada3596a@gmail.com
+Link: https://github.com/torvalds/linux/commit/10d1312f2f19da4c9eb29d5f98b927b36b05d2dd
 ---
  rtw8723b.c | 13 +++++++++++++
  rtw8723b.h |  3 +++
