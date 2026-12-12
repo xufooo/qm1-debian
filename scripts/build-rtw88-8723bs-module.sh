@@ -475,7 +475,8 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0025-8723bs-observe-existing-rx-status.patch
 0026-8723bs-drain-firmware-queues-on-stop.patch
 0027-8723bs-restore-tx-header.patch
-0028-8723bs-stop-replaying-failed-writes.patch"
+0028-8723bs-stop-replaying-failed-writes.patch
+0029-8723bs-skip-empty-hisr-ack.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 
