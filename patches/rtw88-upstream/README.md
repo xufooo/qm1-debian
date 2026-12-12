@@ -299,6 +299,21 @@ This deterministic model checks state isolation, not real-time failure
 rates or hardware recovery. Run scripts/test-rtw88-stop.sh DIR -DBASELINE
 against the source through patch 0025 to reproduce leftover state.
 
+## RTL8723BS TX completion and write errors
+
+Patch 0027 retains the full descriptor and alignment prefix length in
+SDIO TX bookkeeping. On completion or discard, mac80211 receives a frame
+starting at its original header. The gap is zeroed before submission.
+
+Patch 0028 keeps delayed retry for -EBUSY and -ENOMEM. Other write
+errors retire the affected frame once, check the wake watermark and
+defer a remaining backlog. This prevents up to 1000 immediate attempts
+on a single frame. A failed write can still lose that frame.
+
+The host TX test exercises all eight alignments, completion, purge,
+transient retry and a persistent I/O failure. Run scripts/test-rtw88-tx.sh
+DIR -DBASELINE against sources through 0026 to reproduce the old loop.
+
 ## The vendor fallback tree does not have these
 
 `patches/rtw88/` holds the patches for the *vendor* tree, which is only
