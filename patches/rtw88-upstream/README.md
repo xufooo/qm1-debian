@@ -357,3 +357,12 @@ Patch 0035 rechecks data page credits once after 200–400 µs when
 work retry applies. The delay is experimental. The [vendor driver](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/rtl8723bs_xmit.c#L86-L114)
 also refreshes credits before deferring. Test the pre-write check
 separately from OQT starvation and errors returned by bus writes.
+
+Patch 0036 bounds RTL8723BS RX work under contention. A data writer
+marks only its MMC host claim, not page or OQT waits. Finish at a
+complete FIFO request after at least 16 KiB if a writer is waiting;
+otherwise keep the 64 KiB budget. Neither the DMA aggregation threshold
+nor hardware RX_REQUEST clearing changes. This is a local experiment,
+not a backport of the [88xx proposal](https://lkml.rescloud.iu.edu/hypermail/linux/kernel/2611.2/02788.html),
+which deliberately excludes 8051 chips. Verify IRQ retriggering,
+latency, throughput and overflow separately on hardware.
