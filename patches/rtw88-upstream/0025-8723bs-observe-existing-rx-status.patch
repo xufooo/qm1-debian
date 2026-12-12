@@ -1,0 +1,110 @@
+Subject: [PATCH] rtw88: 8723bs: expose RX health without extra SDIO I/O
+
+Use debug mask 0x00100000 to report the existing HT counter and
+cumulative SDIO status samples. Error bits can be latched, so their
+counts are not frame counts. Count split allocation outcomes even
+when logging is off. Do not change the interrupt mask or RX filters.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -17,6 +17,7 @@
+ #include "reg.h"
+ #include "rx.h"
+ #include "sdio.h"
++#include "rtw8723x.h"
+ #include "tx.h"
+ 
+ #define RTW_SDIO_INDIRECT_RW_RETRIES			50
+@@ -319,7 +320,7 @@
+ {
+ 	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
+ 	bool direct, bus_claim;
+-	u32 val;
++	u32 val, reg = addr;
+ 	int ret;
+ 
+ 	direct = rtw_sdio_use_direct_io(rtwdev, addr);
+@@ -339,6 +340,33 @@
+ 
+ 	if (ret)
+ 		rtw_warn(rtwdev, "sdio read32 failed (0x%x): %d", addr, ret);
++
++	/* Observe only the existing reads. A latched HISR bit may recur. */
++	if (unlikely(rtw_dbg_is_enabled(rtwdev, RTW_DBG_RX_HEALTH)) &&
++	    rtw_is_8723bs(rtwdev)) {
++		if (ret) {
++			atomic_inc(&rtwsdio->rx_read_errors);
++		} else if (reg == REG_SDIO_HISR) {
++			if (val == U32_MAX) {
++				atomic_inc(&rtwsdio->rx_read_errors);
++			} else {
++				if (val & REG_SDIO_HISR_RXFOVW)
++					atomic_inc(&rtwsdio->rx_overflow_samples);
++				if (val & REG_SDIO_HISR_RXERR)
++					atomic_inc(&rtwsdio->rx_error_samples);
++			}
++		} else if (reg == REG_HT_CRC32_CNT_11N) {
++			rtw_dbg(rtwdev, RTW_DBG_RX_HEALTH,
++				"rx_health ht_ok=%u ht_err=%u ovf_samples=%d err_samples=%d read_err=%d tail_saved=%d tail_lost=%d\n",
++				u32_get_bits(val, BIT_MASK_HT_CRC_OK),
++				u32_get_bits(val, BIT_MASK_HT_CRC_ERR),
++				atomic_read(&rtwsdio->rx_overflow_samples),
++				atomic_read(&rtwsdio->rx_error_samples),
++				atomic_read(&rtwsdio->rx_read_errors),
++				atomic_read(&rtwsdio->rx_tail_saved),
++				atomic_read(&rtwsdio->rx_tail_lost));
++		}
++	}
+ 
+ 	return val;
+ }
+@@ -942,6 +970,11 @@
+ 	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
+ 
+ 	mutex_init(&rtwsdio->irq_lock);
++	atomic_set(&rtwsdio->rx_read_errors, 0);
++	atomic_set(&rtwsdio->rx_overflow_samples, 0);
++	atomic_set(&rtwsdio->rx_error_samples, 0);
++	atomic_set(&rtwsdio->rx_tail_saved, 0);
++	atomic_set(&rtwsdio->rx_tail_lost, 0);
+ 
+ 	if (rtw_is_8723bs(rtwdev))
+ 		rtwsdio->irq_mask = REG_SDIO_HIMR_RX_REQUEST;
+@@ -1519,6 +1552,12 @@
+ 
+ 			rtw_sdio_rx_skb(rtwdev, skb, pkt_offset, &pkt_stat,
+ 					&rx_status);
++			if (rtw_is_8723bs(rtwdev)) {
++				if (tail)
++					atomic_inc(&rtwsdio->rx_tail_saved);
++				else
++					atomic_inc(&rtwsdio->rx_tail_lost);
++			}
+ 			if (!tail)
+ 				break;
+ 
+--- a/sdio.h
++++ b/sdio.h
+@@ -163,6 +163,12 @@
+ struct rtw_sdio {
+ 	struct sdio_func *sdio_func;
+ 
++	atomic_t rx_read_errors;
++	atomic_t rx_overflow_samples;
++	atomic_t rx_error_samples;
++	atomic_t rx_tail_saved;
++	atomic_t rx_tail_lost;
++
+ 	u32 irq_mask;
+ 	u8 rx_addr;
+ 	bool sdio3_bus_mode;
+--- a/debug.h
++++ b/debug.h
+@@ -27,6 +27,7 @@
+ 	RTW_DBG_SDIO		= 0x00040000,
+ 	RTW_DBG_USB		= 0x00080000,
+ 
++	RTW_DBG_RX_HEALTH	= 0x00100000,
+ 	RTW_DBG_UNEXP		= 0x80000000,
+ 	RTW_DBG_ALL		= 0xffffffff
+ };

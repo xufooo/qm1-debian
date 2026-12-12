@@ -6,7 +6,7 @@
 # staging 模块（那棵树有已知的永久卡死路径），构建不会红，只是打一条
 # warning —— 直到镜像守卫那一步才失败，而且失败信息离真正的原因很远。
 # 所以这里把"补丁能不能打上"单独拎出来，变成一道**阻断性**的检查：
-# 它不需要内核头、不需要编译，几秒钟就能给出确切答案。
+# 它只需主机 C 编译器，无需内核头，几秒钟就能给出确切答案。
 #
 # 用法：
 #   bash scripts/test-upstream-patches.sh
@@ -189,5 +189,7 @@ _freq_line="$(grep -n 'rtw_update_rx_freq_for_invalid' "$WORK/sdio.c" | head -1 
 if [ "$_rx_line" -le "$_freq_line" ]; then
     fail "RX 状态的拷贝（第 $_rx_line 行）在频率更新（第 $_freq_line 行）之前 —— 修好的频率到不了 mac80211"
 fi
+
+bash "$SCRIPT_DIR/test-rtw88-rx-tail.sh" "$WORK"
 
 log "补丁集全部应用成功，结果也符合预期"

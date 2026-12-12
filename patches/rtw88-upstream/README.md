@@ -262,6 +262,27 @@ alignment, allocation and port I/O. The RTL8723B limit is 16384 bytes.
 This check is independent of the advertised HT A-MPDU length and the
 per-frame bounds in 0014. It does not reset the device on a bad read.
 
+## SDIO RX split failure and status sampling
+
+On RTL8723BS, patch 0024 makes one smaller allocation attempt per failed
+split when the remaining bytes fit in less space than the current entry.
+The original buffer goes to the current frame. The independent copy of
+the tail passes through the same descriptor checks as a normal split.
+
+Patch 0025 uses debug mask 0x00100000 with CONFIG_RTW88_DEBUG.
+Each existing HT counter read (0xf90) reports hardware OK/error fields
+for the current sampling window. These include HT traffic across TIDs.
+The cumulative HISR samples can count a latched bit repeatedly. Read
+errors include failed 32-bit reads and all-ones HISR responses while
+logging is enabled. The cumulative tail_saved and tail_lost count split
+failures with and without a successful tail copy, even with debug off.
+They cannot measure the number of frames delivered or lost.
+
+The host C test extracts the two patched functions and mocks the allocator,
+descriptor decoder, SDIO and handoff. It runs from test-upstream-patches.sh.
+For sanitizers run bash scripts/test-rtw88-rx-tail.sh DIR -fsanitize=address,undefined
+on patched sources. Add -DBASELINE for a tree ending at patch 0023.
+
 ## The vendor fallback tree does not have these
 
 `patches/rtw88/` holds the patches for the *vendor* tree, which is only
