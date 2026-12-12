@@ -1,0 +1,30 @@
+Subject: [PATCH] wifi: rtw88: 8723bs: forward received BAR frames
+
+RTL8723BS currently enables PS-Poll only in its normal control-frame
+filter. mac80211 needs Block Ack Request frames to advance a software
+RX reorder window when the peer skips an earlier sequence number.
+
+Enable only the BAR subtype on RTL8723BS and preserve the existing
+cached filter and monitor override. A QM1 trace confirmed that the BAR
+reaches mac80211 and advances the receive reorder window.
+
+--- a/rtw8723x.c
++++ b/rtw8723x.c
+@@ -348,6 +348,7 @@
+ 				 BIT_WMAC_TCR_ERR1)
+ #define WLAN_RX_FILTER0		0xFFFF
+ #define WLAN_RX_FILTER1		0x400
++#define WLAN_RX_FILTER1_BAR	BIT(8)
+ #define WLAN_RX_FILTER2		0xFFFF
+ #define WLAN_RCR_CFG		0x700060CE
+ 
+@@ -357,6 +358,9 @@
+ 
+ 	rtw_write16(rtwdev, REG_RXFLTMAP0, WLAN_RX_FILTER0);
+ 	rtwdev->hal.rxfltmap1 = WLAN_RX_FILTER1;
++	/* mac80211 needs received BARs to advance its reorder window. */
++	if (rtw_is_8723bs(rtwdev))
++		rtwdev->hal.rxfltmap1 |= WLAN_RX_FILTER1_BAR;
+ 	rtw_write16(rtwdev, REG_RXFLTMAP1, rtwdev->hal.rxfltmap1);
+ 	rtw_write16(rtwdev, REG_RXFLTMAP2, WLAN_RX_FILTER2);
+ 	rtw_write32(rtwdev, REG_RCR, WLAN_RCR_CFG);

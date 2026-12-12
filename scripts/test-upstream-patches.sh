@@ -62,7 +62,8 @@ done
 # ---------- 2. 取钉死那棵树里补丁要碰的文件 ----------
 #
 # 只取补丁真正涉及的文件：构建脚本只需要那几个文件就能判断补丁能不能打上。
-FILES="mac80211.c rtw8723bs.c tx.c tx.h main.c main.h sdio.c rtw8723b.c ps.c"
+FILES="$(sed -n 's|^+++ b/\([a-zA-Z0-9_.-]*\.[ch]\)$|\1|p' "$PATCH_DIR"/*.patch | sort -u)"
+[ -n "$FILES" ] || fail "补丁集没有修改任何 rtw88 源文件"
 BASE_URL="https://raw.githubusercontent.com/torvalds/linux/$SHA/drivers/net/wireless/realtek/rtw88"
 
 if [ -z "$WORK" ]; then
@@ -89,7 +90,7 @@ for f in $FILES; do
         [ "$ok" = "1" ] || fail "取不到 $BASE_URL/$f"
     fi
 done
-log "已取到 $(echo $FILES | wc -w) 个源文件"
+log "已取到 $(printf '%s\n' "$FILES" | wc -l | tr -d ' ') 个源文件"
 
 # ---------- 3. 按顺序应用 ----------
 #
@@ -109,6 +110,9 @@ check() {  # check <说明> <文件> <正则>
 check "8723B 的空间流数没有固定成 1" "$WORK/rtw8723b.c" 'hw_cap\.nss = 1;'
 check "8723B 的天线数没有固定成 1" "$WORK/rtw8723b.c" 'hw_cap\.ant_num = 1;'
 check "8723B 的信道宽度没有收窄成 20 MHz" "$WORK/rtw8723b.c" 'hw_cap\.bw = BIT\(RTW_CHANNEL_WIDTH_20\);'
+check "eFuse 回调没有收到物理映射" "$WORK/efuse.c" 'ops->read_efuse\(rtwdev, log_map, phy_map\)'
+check "8723B 未从物理 eFuse 读取封装" "$WORK/rtw8723b.c" 'rtw8723b_read_package_type\(rtwdev, phy_map\);'
+check "8723B 未保留未知封装的默认值" "$WORK/rtw8723b.c" 'hal->pkg_type = RTW8723B_PACKAGE_DEFAULT;'
 if grep -qE 'hw_cap\.bw = .*BIT\(RTW_CHANNEL_WIDTH_40\)' "$WORK/rtw8723b.c"; then
     fail "8723B 仍然会启用 40 MHz —— 这台机的 Wi-Fi 是唯一链路，不能冒这个险"
 fi
@@ -116,10 +120,37 @@ if grep -q 'channel_invalid' "$WORK/rtw8723b.c"; then
     fail "8723B 仍然在 query_phy_status 里设 channel_invalid —— 接收频率会被写成中心信道，40 MHz 下会被 mac80211 拒收"
 fi
 check "SDIO 的超长 RX 包守卫不在" "$WORK/sdio.c" 'oversized RX packet'
+check "SDIO 未在 RX FIFO 失败时终止中断循环" "$WORK/sdio.c" 'if \(rtw_sdio_rxfifo_recv\(rtwdev, rx_len\)\)'
+awk '
+    /^static int rtw_sdio_rxfifo_recv\(/ { inside = 1 }
+    inside && /rx_len > chip->rxff_size/ { guard = NR }
+    inside && guard && /return -EMSGSIZE;/ { reject = NR }
+    inside && /sdio_align_size|dev_alloc_skb|rtw_sdio_read_port/ {
+        ok = guard && reject > guard && NR > reject
+        exit
+    }
+    /^}/ { inside = 0 }
+    END { exit !ok }
+' "$WORK/sdio.c" || fail "SDIO 未在对齐、分配和读端口前拒绝超出 FIFO 的请求"
+_rx_validate_line="$(grep -n 'if (unlikely(!rtw_sdio_rx_valid' "$WORK/sdio.c" | cut -d: -f1 || true)"
+_rx_decode_line="$(grep -n 'ret = rtw_rx_query_rx_desc' "$WORK/sdio.c" | cut -d: -f1 || true)"
+if [ -z "$_rx_validate_line" ] || [ -z "$_rx_decode_line" ] ||
+   [ "$_rx_validate_line" -ge "$_rx_decode_line" ]; then
+    fail "SDIO 必须在解析描述符、PHY 信息和帧头之前检查长度"
+fi
 
-# 固件离开低功耗失败时要能自己恢复 —— 这台机没有网口，芯片不自己爬起来
-# 就等于彻底没网。
-check "LPS 离开失败时没有触发固件恢复" "$WORK/ps.c" 'rtw_fw_recovery\(rtwdev\);'
+# LPS 恢复的故障判定和完整重启路径只在 PCIe 上启用。
+awk '
+    /rtw_hci_type[(]rtwdev[)] == RTW_HCI_TYPE_PCIE[)]/ { pcie = NR }
+    /ps_hang_cnt >= RTW_PS_HANG_MAX_CNT/ { threshold = NR }
+    /rtw_fw_recovery[(]rtwdev[)];/ {
+        calls++
+        if (!pcie || threshold != pcie + 2 || NR != threshold + 1)
+            bad = 1
+    }
+    END { exit calls != 1 || bad }
+' "$WORK/ps.c" || fail "LPS 恢复必须由 PCIe 和连续失败阈值保护"
+check "RTL8723BS 缺少 BAR 接收过滤位" "$WORK/rtw8723x.c" 'rxfltmap1 [|]= WLAN_RX_FILTER1_BAR;'
 check "SDIO 没有限制 DTIM high queue" "$WORK/sdio.c" 'queue == RTW_TX_QUEUE_HI0 && !rtw_tx_bmc_use_hiq\(rtwdev, skb\)'
 check "DTIM high queue 没有回退到 AC 队列" "$WORK/sdio.c" 'queue = rtw_tx_ac_to_hwq\(q_map\);'
 check "high queue budget 未初始化" "$WORK/main.c" 'rtwdev->hiq_budget = RTW_TX_HIQ_BUDGET_MAX;'

@@ -1,0 +1,53 @@
+From 22b34799f8b7ed7e5342c4cd3a86f1e648470223 Mon Sep 17 00:00:00 2001
+From: Mehmet Fide <mehmet.fide@screeningeagle.com>
+Date: Sat, 21 Nov 2026 20:15:28 +0100
+Subject: [PATCH] wifi: rtw88: reset the stations outside of RCU on firmware
+ recovery
+
+The recovery after a firmware crash removes the driver state of every
+station with rtw_sta_remove(), called from an atomic station iterator.
+rtw_sta_remove() cancels the rate work of the station with
+cancel_work_sync(), which can sleep. With a station associated:
+
+BUG: sleeping function called from invalid context at kernel/workqueue.c:4722
+in_atomic(): 0, irqs_disabled(): 0, non_block: 0, pid: 14, name: kworker/u16:1
+RCU nest depth: 1, expected: 0
+Workqueue: phy35 rtw_fw_recovery_work [rtw88_core]
+Call trace:
+ __might_resched+0x13c/0x1f0
+ __might_sleep+0x48/0x7c
+ __cancel_work_sync+0xa8/0xb4
+ cancel_work_sync+0x14/0x20
+ rtw_sta_remove+0x34/0x10c [rtw88_core]
+ rtw_reset_sta_iter+0x20/0x48 [rtw88_core]
+ ieee80211_iterate_stations_atomic+0x80/0x144 [mac80211]
+ rtw_fw_recovery_work+0x1dc/0x2b8 [rtw88_core]
+
+Use rtw_iterate_stas(), which collects the stations under RCU and calls
+the iterator after it. The recovery holds the driver mutex it asks for.
+
+Fixes: bcafcb959a57 ("wifi: rtw88: use work to update rate to avoid RCU warning")
+Signed-off-by: Mehmet Fide <mehmet.fide@screeningeagle.com>
+Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
+Acked-by: Ping-Ke Shih <pkshih@realtek.com>
+Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
+Link: https://patch.msgid.link/20261121191528.591334-5-mehmet.fide@gmail.com
+---
+ drivers/net/wireless/realtek/rtw88/main.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/main.c b/main.c
+index 1d99158c883e..19b5c6f55daa 100644
+--- a/main.c
++++ b/main.c
+@@ -669,9 +669,9 @@ static void __fw_recovery_work(struct rtw_dev *rtwdev)
+ 	WARN(1, "firmware crash, start reset and recover\n");
+ 
+ 	rcu_read_lock();
+ 	rtw_iterate_keys_rcu(rtwdev, NULL, rtw_reset_key_iter, rtwdev);
+ 	rcu_read_unlock();
+-	rtw_iterate_stas_atomic(rtwdev, rtw_reset_sta_iter, rtwdev);
++	rtw_iterate_stas(rtwdev, rtw_reset_sta_iter, rtwdev);
+ 	rtw_iterate_vifs_atomic(rtwdev, rtw_reset_vif_iter, rtwdev);
+ 	bitmap_zero(rtwdev->hw_port, RTW_PORT_NUM);
+ 	rtw_enter_ips(rtwdev);

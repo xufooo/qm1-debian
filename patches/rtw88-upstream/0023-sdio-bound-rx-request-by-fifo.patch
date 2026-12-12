@@ -1,0 +1,23 @@
+Subject: [PATCH] rtw88: sdio: bound RX request before alignment and allocation
+
+Adapted from Maoyi Xie's proposal for rtw-next:
+https://lore.kernel.org/linux-wireless/20261208-rtw88-sdio-rx-len-v1-1-dcaca0b3067a@gmail.com/
+
+Keep the existing ISR error exit and rate limit diagnostics.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1449,6 +1449,13 @@
+ 	u8 *rx_desc;
+ 	int ret;
+ 
++	if (unlikely(rx_len > chip->rxff_size)) {
++		dev_warn_ratelimited(rtwdev->dev,
++				     "SDIO RX request %u exceeds FIFO size %u\n",
++				     rx_len, chip->rxff_size);
++		return -EMSGSIZE;
++	}
++
+ 	bufsz = sdio_align_size(rtwsdio->sdio_func, rx_len);
+ 
+ 	skb = dev_alloc_skb(bufsz);

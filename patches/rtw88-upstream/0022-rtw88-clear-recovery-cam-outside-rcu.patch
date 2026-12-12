@@ -1,0 +1,46 @@
+Subject: [PATCH] wifi: rtw88: clear the firmware recovery CAM outside RCU
+
+Recovery calls rtw_sec_clear_cam() while iterating mac80211 keys under
+rcu_read_lock(). A CAM register write can sleep on SDIO while claiming
+the host. Walk the driver's active CAM bitmap under the device mutex
+that already serializes CAM changes in set_key, without dereferencing
+any mac80211 key. Keep the SDIO recovery trigger disabled.
+
+--- a/main.c
++++ b/main.c
+@@ -602,16 +602,17 @@
+ 	}
+ }
+ 
+-static void rtw_reset_key_iter(struct ieee80211_hw *hw,
+-			       struct ieee80211_vif *vif,
+-			       struct ieee80211_sta *sta,
+-			       struct ieee80211_key_conf *key,
+-			       void *data)
++static void rtw_reset_keys(struct rtw_dev *rtwdev)
+ {
+-	struct rtw_dev *rtwdev = (struct rtw_dev *)data;
+ 	struct rtw_sec_desc *sec = &rtwdev->sec;
++	unsigned int entry;
+ 
+-	rtw_sec_clear_cam(rtwdev, sec, key->hw_key_idx);
++	/* The device mutex also serializes set_key and protects cam_map.
++	 * SDIO CAM writes may sleep while claiming the host.
++	 */
++	lockdep_assert_held(&rtwdev->mutex);
++	for_each_set_bit(entry, sec->cam_map, RTW_MAX_SEC_CAM_NUM)
++		rtw_sec_clear_cam(rtwdev, sec, entry);
+ }
+ 
+ static void rtw_reset_sta_iter(void *data, struct ieee80211_sta *sta)
+@@ -668,9 +669,7 @@
+ 
+ 	WARN(1, "firmware crash, start reset and recover\n");
+ 
+-	rcu_read_lock();
+-	rtw_iterate_keys_rcu(rtwdev, NULL, rtw_reset_key_iter, rtwdev);
+-	rcu_read_unlock();
++	rtw_reset_keys(rtwdev);
+ 	rtw_iterate_stas(rtwdev, rtw_reset_sta_iter, rtwdev);
+ 	rtw_iterate_vifs_atomic(rtwdev, rtw_reset_vif_iter, rtwdev);
+ 	bitmap_zero(rtwdev->hw_port, RTW_PORT_NUM);

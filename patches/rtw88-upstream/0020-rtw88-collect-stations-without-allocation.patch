@@ -1,0 +1,105 @@
+From 4d66515a5974623636923b300af18b5fa2443f33 Mon Sep 17 00:00:00 2001
+From: Mehmet Fide <mehmet.fide@screeningeagle.com>
+Date: Sat, 21 Nov 2026 20:15:27 +0100
+Subject: [PATCH] wifi: rtw88: do not drop stations when collecting them for an
+ iteration
+
+rtw_iterate_stas() allocates an entry with GFP_ATOMIC for each station
+it collects, and skips the station when that fails. Once the firmware
+recovery resets the stations through it (next patch), a skipped station
+keeps its TX queues on rtwdev->txqs, and rtw_txq_init() later
+reinitializes a list node that is still linked.
+
+Link the stations through a list node in struct rtw_sta_info instead.
+All callers hold rtwdev->mutex and no iterator collects again, so one
+node per station is enough.
+
+Skip stations without si->vif. A station moved back from ASSOC to AUTH
+has gone through rtw_sta_remove() but is still found by the atomic
+iterator, and mac80211 can free it without calling the driver before
+the iterator runs.
+
+Reported-by: Luka Gejak <luka.gejak@linux.dev>
+Closes: https://lore.kernel.org/linux-wireless/4EE3D95E-988D-4514-9849-9546CD49D8E9@linux.dev/
+Fixes: 78d5bf925f30 ("wifi: rtw88: iterate over vif/sta list non-atomically")
+Signed-off-by: Mehmet Fide <mehmet.fide@screeningeagle.com>
+Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
+Acked-by: Ping-Ke Shih <pkshih@realtek.com>
+Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
+Link: https://patch.msgid.link/20261121191528.591334-4-mehmet.fide@gmail.com
+---
+ drivers/net/wireless/realtek/rtw88/main.h |  1 +
+ drivers/net/wireless/realtek/rtw88/util.c | 23 +++++++----------------
+ 2 files changed, 8 insertions(+), 16 deletions(-)
+
+diff --git a/main.h b/main.h
+index 163651d912de2..1401eff4397c3 100644
+--- a/main.h
++++ b/main.h
+@@ -792,6 +792,7 @@ struct rtw_sta_info {
+ 	struct cfg80211_bitrate_mask *mask;
+ 
+ 	struct work_struct rc_work;
++	struct list_head iter_list;
+ };
+ 
+ enum rtw_bfee_role {
+diff --git a/util.c b/util.c
+index fcd6eb1ab32a7..8ade002426b94 100644
+--- a/util.c
++++ b/util.c
+@@ -107,11 +107,6 @@ void rtw_desc_to_mcsrate(u16 rate, u8 *mcs, u8 *nss)
+ 	}
+ }
+ 
+-struct rtw_stas_entry {
+-	struct list_head list;
+-	struct ieee80211_sta *sta;
+-};
+-
+ struct rtw_iter_stas_data {
+ 	struct rtw_dev *rtwdev;
+ 	struct list_head list;
+@@ -119,15 +114,13 @@ struct rtw_iter_stas_data {
+ 
+ static void rtw_collect_sta_iter(void *data, struct ieee80211_sta *sta)
+ {
++	struct rtw_sta_info *si = (struct rtw_sta_info *)sta->drv_priv;
+ 	struct rtw_iter_stas_data *iter_stas = data;
+-	struct rtw_stas_entry *stas_entry;
+ 
+-	stas_entry = kmalloc_obj(*stas_entry, GFP_ATOMIC);
+-	if (!stas_entry)
++	if (!si->vif)
+ 		return;
+ 
+-	stas_entry->sta = sta;
+-	list_add_tail(&stas_entry->list, &iter_stas->list);
++	list_add_tail(&si->iter_list, &iter_stas->list);
+ }
+ 
+ void rtw_iterate_stas(struct rtw_dev *rtwdev,
+@@ -136,7 +129,7 @@ void rtw_iterate_stas(struct rtw_dev *rtwdev,
+ 		      void *data)
+ {
+ 	struct rtw_iter_stas_data iter_data;
+-	struct rtw_stas_entry *sta_entry, *tmp;
++	struct rtw_sta_info *si, *tmp;
+ 
+ 	/* &rtwdev->mutex makes sure no stations can be removed between
+ 	 * collecting the stations and iterating over them.
+@@ -149,11 +142,9 @@ void rtw_iterate_stas(struct rtw_dev *rtwdev,
+ 	ieee80211_iterate_stations_atomic(rtwdev->hw, rtw_collect_sta_iter,
+ 					  &iter_data);
+ 
+-	list_for_each_entry_safe(sta_entry, tmp, &iter_data.list,
+-				 list) {
+-		list_del_init(&sta_entry->list);
+-		iterator(data, sta_entry->sta);
+-		kfree(sta_entry);
++	list_for_each_entry_safe(si, tmp, &iter_data.list, iter_list) {
++		list_del_init(&si->iter_list);
++		iterator(data, si->sta);
+ 	}
+ }
+ 

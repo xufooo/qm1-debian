@@ -1,46 +1,104 @@
-From: (local patch, not an upstream commit) QM1 Debian Maintainers <qm1-debian@users.noreply.github.com>
-Date: Sat, 7 Nov 2026 12:00:00 +0800
-Subject: [PATCH] wifi: rtw88: ps: Trigger firmware recovery when failing to leave LPS state
+From 27fdc67865bd04e9e312bff557193ad30ae549b5 Mon Sep 17 00:00:00 2001
+From: Kalpesh Solanki <skalpesh942@gmail.com>
+Date: Fri, 13 Nov 2026 09:17:04 +0530
+Subject: [PATCH] wifi: rtw88: ps: trigger firmware recovery only after
+ consecutive LPS leave failures on PCI
 
-Carried from the upstream rtw-next commit
+A single timeout in rtw_fw_leave_lps_check() does not always indicate a
+frozen firmware; in noisy RF environments or during beacon loss, the
+802.11 null data frame ACK can be delayed or dropped. Immediately
+triggering firmware recovery and a full hardware restart on a single
+timeout causes unnecessary disconnections and kernel warning traces on
+idle links.
 
-  dc16902cad9c6b08df9395a510c7be44fbab545d
-  "wifi: rtw88: ps: Trigger firmware recovery when failing to leave LPS state"
-  (Kalpesh Solanki, 2026-11-03)
+Follow rtw89 by introducing a consecutive failure counter (ps_hang_cnt)
+and only triggering rtw_fw_recovery() after RTW_PS_HANG_MAX_CNT (3)
+consecutive failures. Reset the counter to 0 on every successful LPS
+leave and in rtw_core_start() so that cold starts and hardware restarts
+always begin with a clean slate.
 
-which is *not* part of the upstream snapshot this module is built from
-(05441d697f7f9a927264f4058cbbc6a03dfcac9d, a torvalds/linux master
-snapshot of 2026-11-03): master only merged rtw-next up to the
-"rtw-next-2026-10-08" tag, so every 8723B fix from 2026-10-09 onwards
-is missing from the tree we ship.
+On chipsets without FW_FEATURE_LPS_C2H (such as RTL8822B and RTL8723D),
+rtw_fw_leave_lps_check() falls back to polling REG_TCR for
+BIT_PWRMGT_HWDATA_EN. On timeout, the driver forcefully clears this
+bit so subsequent packets can be transmitted. Because stuck firmware
+never re-asserts the bit, subsequent register checks immediately pass,
+clearing ps_hang_cnt back to 0 and preventing the counter from ever
+accumulating. Therefore, only count consecutive failures on devices
+with FW_FEATURE_LPS_C2H, where C2H completion signaling reliably detects
+consecutive timeouts.
 
-Why we carry it:
+Additionally, rtw_fw_recovery() clears keys via rtw_iterate_keys_atomic()
+under a spinlock. On USB and SDIO, register writes in key clearing sleep
+(via usb_control_msg() and sdio_claim_host()), which would trigger a
+BUG: scheduling while atomic if executed. Because USB and SDIO do not
+support firmware recovery, restrict firmware recovery invocation to
+PCI devices via rtw_hci_type().
 
-When the firmware fails to leave the low power state, the driver only
-logged a warning and cleared REG_TCR.  The chip was then left in a state
-where later H2C commands fail and TX traffic hangs indefinitely -- the
-firmware never comes back on its own.  That is exactly the "the link
-dies and never returns" class of failure this machine keeps hitting, and
-this box has no wired network to fall back to.
+Reviewed-by: Luka Gejak <luka.gejak@linux.dev>
+Signed-off-by: Kalpesh Solanki <skalpesh942@gmail.com>
+Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
+Link: https://patch.msgid.link/20261113034704.21283-4-skalpesh942@gmail.com
+---
+ drivers/net/wireless/realtek/rtw88/main.c | 2 ++
+ drivers/net/wireless/realtek/rtw88/main.h | 1 +
+ drivers/net/wireless/realtek/rtw88/ps.c   | 9 +++++++++
+ drivers/net/wireless/realtek/rtw88/ps.h   | 1 +
+ 4 files changed, 13 insertions(+)
 
-The upstream fix calls rtw_fw_recovery() on that path, so the driver
-resets the hardware and re-syncs by itself.
-
-Note on why this was previously listed as "not needed": the shipping
-module configures rtw88 with disable_lps_deep only.  The parameter set
-rtw_power_mgnt / rtw_smart_ps / rtw_ips_mode belongs to the in-tree
-staging driver (r8723bs), rtw88 does not have them, and
-disable_lps_deep only turns off the *deep* low power mode.  The ordinary
-LPS leave path is still reachable, so the path this fix protects is
-reachable in the configuration we ship.
+diff --git a/main.c b/main.c
+index 8e62d38a269ad..2a38a6828e3aa 100644
+--- a/main.c
++++ b/main.c
+@@ -1537,6 +1537,8 @@ int rtw_core_start(struct rtw_dev *rtwdev)
+ 
+ 	set_bit(RTW_FLAG_RUNNING, rtwdev->flags);
+ 
++	rtwdev->ps_hang_cnt = 0;
++
+ 	return 0;
+ }
+ 
+diff --git a/main.h b/main.h
+index 6ecbeb4ffe4be..525f17590adbc 100644
+--- a/main.h
++++ b/main.h
+@@ -2113,6 +2113,7 @@ struct rtw_dev {
+ 	/* lps power state & handler work */
+ 	struct rtw_lps_conf lps_conf;
+ 	bool ps_enabled;
++	u8 ps_hang_cnt;
+ 	bool beacon_loss;
+ 	struct completion lps_leave_check;
+ 
 diff --git a/ps.c b/ps.c
+index add5a20b84320..908d2ea357263 100644
 --- a/ps.c
 +++ b/ps.c
-@@ -166,6 +166,7 @@
+@@ -166,6 +166,15 @@ static void rtw_fw_leave_lps_check(struct rtw_dev *rtwdev)
  		rtw_write32_clr(rtwdev, REG_TCR, BIT_PWRMGT_HWDATA_EN);
  		rtw_warn(rtwdev, "firmware failed to leave lps state\n");
  		rtw_fw_dump_dbg_info(rtwdev);
-+		rtw_fw_recovery(rtwdev);
++
++		if (rtw_fw_feature_check(fw, FW_FEATURE_LPS_C2H) &&
++		    rtw_hci_type(rtwdev) == RTW_HCI_TYPE_PCIE) {
++			rtwdev->ps_hang_cnt++;
++			if (rtwdev->ps_hang_cnt >= RTW_PS_HANG_MAX_CNT)
++				rtw_fw_recovery(rtwdev);
++		}
++	} else {
++		rtwdev->ps_hang_cnt = 0;
  	}
  }
  
+diff --git a/ps.h b/ps.h
+index 5ae83d2526cfd..b088fad7cd862 100644
+--- a/ps.h
++++ b/ps.h
+@@ -14,6 +14,7 @@
+ 
+ #define LEAVE_LPS_TRY_CNT	5
+ #define LEAVE_LPS_TIMEOUT	msecs_to_jiffies(100)
++#define RTW_PS_HANG_MAX_CNT	3
+ 
+ int rtw_enter_ips(struct rtw_dev *rtwdev);
+ int rtw_leave_ips(struct rtw_dev *rtwdev);

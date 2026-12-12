@@ -453,7 +453,20 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0007-trigger-firmware-recovery-when-failing-to-leave-lps-state.patch
 0008-avoid-converting-rx-snr-twice.patch
 0009-allow-key-removal-when-the-cam-table-is-full.patch
-0010-sdio-budget-the-dtim-high-queue.patch"
+0010-sdio-budget-the-dtim-high-queue.patch
+0011-pass-the-physical-map-to-read-efuse.patch
+0012-8723b-read-the-package-type-from-efuse.patch
+0013-sdio-propagate-rx-fifo-errors.patch
+0014-sdio-validate-rx-entries-before-decoding.patch
+0015-rtw8723bs-forward-bar.patch
+0016-rtw88-unwind-firmware-recovery-state.patch
+0017-rtw88-sdio-quiesce-tx-on-stop.patch
+0018-rtw88-free-reserved-pages-on-recovery.patch
+0019-rtw88-report-purged-tx-frames.patch
+0020-rtw88-collect-stations-without-allocation.patch
+0021-rtw88-reset-stations-outside-rcu.patch
+0022-rtw88-clear-recovery-cam-outside-rcu.patch
+0023-sdio-bound-rx-request-by-fifo.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 
