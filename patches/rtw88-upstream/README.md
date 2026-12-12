@@ -357,3 +357,10 @@ Patch 0035 rechecks data page credits once after 200–400 µs when
 work retry applies. The delay is experimental. The [vendor driver](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/rtl8723bs_xmit.c#L86-L114)
 also refreshes credits before deferring. Test the pre-write check
 separately from OQT starvation and errors returned by bus writes.
+
+Patch 0039 lets synchronous firmware writes run during the single
+pre-write data-credit sleep. No page or OQT slot has been consumed.
+The data worker checks again under the mutex; no write is replayed.
+The root-only credit_wait_us parameter sets the lower bound of that
+sleep, with 200 us of slack. The default and out-of-range fallback
+are 200 us; the upper setting is 1200 us. It is not a busy loop.

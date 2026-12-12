@@ -1,0 +1,35 @@
+Subject: [PATCH] rtw88: bound the 8723BS TX credit sleep outside the mutex
+
+Wait only once on a data-page shortage, after the register read has
+released the SDIO host. No credit has been consumed yet. Allow a
+concurrent firmware writer to proceed, then repeat the full check under
+the credit lock. Preserve delayed work as the fallback.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -28,4 +28,8 @@
+ #define RTW_SDIO_TX_FIFO_LOWATER			8
+ #define RTW_SDIO_TX_RETRY_DELAY			msecs_to_jiffies(1)
++
++static unsigned int rtw_sdio_credit_wait_us = 200;
++module_param_named(credit_wait_us, rtw_sdio_credit_wait_us, uint, 0600);
++MODULE_PARM_DESC(credit_wait_us, "8723BS data-page recheck delay in us (200-1200)");
+ 
+ static bool rtw_sdio_is_bus_addr(u32 addr)
+@@ -910,5 +914,15 @@
+ 	 */
+ 	if (ret == -EBUSY && queue <= RTW_TX_QUEUE_VO) {
+-		usleep_range(200, 400);
++		unsigned int wait = READ_ONCE(rtw_sdio_credit_wait_us);
++
++		/* No page or OQT slot is reserved yet. Let synchronous
++		 * firmware writes proceed while the sole TX worker sleeps;
++		 * recheck all credits after reacquiring the mutex.
++		 */
++		if (wait < 200 || wait > 1200)
++			wait = 200;
++		mutex_unlock(&rtwsdio->tx_credit_lock);
++		usleep_range(wait, wait + 200);
++		mutex_lock(&rtwsdio->tx_credit_lock);
+ 		ret = rtw_sdio_check_free_txpg(rtwdev, queue, txsize);
+ 	}
