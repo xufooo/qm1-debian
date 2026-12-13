@@ -64,12 +64,63 @@ fi
 cat /var/log/qm1-target.log > /dev/console
 # VM-only serial console; production UART stays available for Bluetooth.
 mkdir -p /target/etc/default/grub.d
-printf 'GRUB_CMDLINE_LINUX="console=ttyS0,115200n8"\nGRUB_TIMEOUT=1\n' > /target/etc/default/grub.d/99-qm1-ci.cfg
+cp /target/boot/grub/grub.cfg /target/var/tmp/qm1-before-serial.cfg
+printf 'GRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:-} console=ttyS0,115200n8"\n' > /target/etc/default/grub.d/99-qm1-ci.cfg
 in-target update-grub
 cat > /target/usr/local/sbin/qm1-ci-check <<'CHECK'
 #!/bin/sh
 set -eu
 test -f /etc/qm1-installation
+# Verify actual d-i and booted configs, not just the defaults file. Debian
+# emits a recordfail branch, then normal and old-GRUB fallback timeouts.
+check_menu() {
+    grub-script-check "$1"
+    awk '
+        /if .*recordfail.*= 1 .*then/ { failed=1; next }
+        $1=="set" && $2 ~ /^timeout=/ {
+            if (failed) {
+                if ($2!="timeout=30") bad=1
+                failed=0; rescue++
+            } else {
+                if ($2!="timeout=2") bad=1
+                normal++
+            }
+        }
+        $1=="set" && $2 ~ /^timeout_style=/ {
+            if ($2!="timeout_style=menu") bad=1
+            visible++
+        }
+        END { if (bad || rescue!=1 || normal!=2 || visible!=1) exit 1 }
+    ' "$1" || { grep -E 'recordfail|set timeout' "$1"; exit 1; }
+    grep -Fq "'gnulinux-advanced-" "$1"
+    for image in /boot/vmlinuz-*; do
+        test -s "$image"
+        k=${image##*/vmlinuz-}
+        grep -Fq "'gnulinux-$k-advanced-" "$1"
+        grep -Fq "'gnulinux-$k-recovery-" "$1"
+    done
+}
+check_menu /var/tmp/qm1-before-serial.cfg
+check_menu /boot/grub/grub.cfg
+echo QM1_GRUB_NORMAL_MENU_2S_RECOVERY_OK
+# Verify local timeouts survive sourcing this installer-only default.
+(
+    GRUB_TIMEOUT=9
+    GRUB_TIMEOUT_STYLE=hidden
+    . /etc/default/grub.d/10-qm1-menu.cfg
+    test "$GRUB_TIMEOUT:$GRUB_TIMEOUT_STYLE" = 9:hidden
+)
+# A fresh VM has one kernel. Add only a temporary lower-version filename
+# fixture for 10_linux. Never write this test menu to the bootloader.
+(
+    alias=/boot/vmlinuz-0.0.1-qm1-menu-fixture
+    temp=$(mktemp -d)
+    ln "/boot/vmlinuz-$(uname -r)" "$alias"
+    trap 'rm -f "$alias" "$temp/grub.cfg"; rmdir "$temp"' EXIT
+    grub-mkconfig -o "$temp/grub.cfg"
+    check_menu "$temp/grub.cfg"
+)
+echo QM1_GRUB_OLDER_ENTRY_FIXTURE_OK
 dpkg-query -W qm1-board-support qm1-rtw88-8723bs
 test -r /usr/lib/x86_64-linux-gnu/libva-drm.so.2
 test -r /usr/lib/x86_64-linux-gnu/dri/i965_drv_video.so
@@ -187,6 +238,8 @@ set result [wait]
 exit [lindex $result 3]
 EOF
     grep -q QM1_PAM_LOGIN_OK "$work/installed-login.log"
+    grep -q QM1_GRUB_NORMAL_MENU_2S_RECOVERY_OK "$work/installed-login.log"
+    grep -q QM1_GRUB_OLDER_ENTRY_FIXTURE_OK "$work/installed-login.log"
     grep -q QM1_SUDO_DRIVER_OK "$work/installed-login.log"
     if [ "$arch" = ia32 ]; then loader=BOOTIA32.EFI; else loader=BOOTX64.EFI; fi
     grep -qi "$loader" "$work/installed-login.log"
@@ -195,5 +248,6 @@ EOF
         exit 1
     fi
     rm -f "$work/test.iso" "$work/test-initrd.gz" "$work/target.qcow2"
+    echo "PASS $arch installed GRUB: visible 2s, failure timeout unchanged, recovery and older-version menu fixture"
     echo "PASS $arch USB EFI -> complete Debian installation -> USB removed -> normal password/sudo/driver"
 done
