@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+[[ $1 == configure ]] || exit 0
+name=qm1-rtw88-8723bs
+v=43.1
+if [[ ! -L /var/lib/dkms/$name/$v/source ]]; then
+    dkms add -m "$name" -v "$v"
+fi
+# Debian header hooks handle future ABIs. Do not touch foreign/out-of-tree
+# modules, or try building for the unrelated host kernel of a chroot.
+for path in /lib/modules/6.12.*+deb13-amd64; do
+    [[ -e $path/build/Module.symvers ]] || continue
+    k=${path##*/}
+    if "/usr/src/$name-$v/available" "$k"; then
+        dkms install -m "$name" -v "$v" -k "$k"
+    else
+        echo "QM1: preserving existing provider for $k"
+    fi
+done

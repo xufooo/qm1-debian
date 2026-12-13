@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+case "$1" in install|upgrade) ;; *) exit 0 ;; esac
+dir=/lib/modules/@ABI@
+path=$dir/extra/rtw88/rtw88_qm1.ko
+[ -d "$dir" ] || exit 0
+# Do not shadow a DKMS copy, a v1 installation or an unmanaged module,
+# including compressed modules and symlinks. Permit our own reinstall.
+found=$(find "$dir" -name 'rtw88_qm1.ko*' -print)
+[ -z "$found" ] && exit 0
+if [ "$found" = "$path" ] && [ -f "$path" ] && [ ! -L "$path" ] &&
+   dpkg-query -L qm1-rtw88-8723bs-modules-@ABI@ 2>/dev/null | grep -Fxq "$path"; then
+    exit 0
+fi
+echo 'Another rtw88_qm1 provider already owns @ABI@; refusing to overwrite it.' >&2
+exit 1

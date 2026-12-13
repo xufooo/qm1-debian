@@ -1,0 +1,20 @@
+#!/bin/bash
+# Run by DKMS in its private build copy. No network, no automatic load.
+set -euo pipefail
+export LC_ALL=C
+k=${1:?kernel ABI}
+./available "$k"
+ksrc=/lib/modules/$k/build
+test -s "$ksrc/Module.symvers"
+sha256sum --status -c sources.sha256
+# Bound peak memory for a 2 GiB board, regardless of DKMS's own job count.
+make -C "$ksrc" M="$PWD" -j2 modules CONFIG_DEBUG_INFO_BTF_MODULES= CC=gcc-14 LD=ld.bfd
+ko="$PWD/rtw88_qm1.ko"
+[[ $(modinfo -F vermagic "$ko") == "$k "* ]]
+modinfo -F alias "$ko" | grep -i 'v024cdB723' >/dev/null
+# shellcheck source=/dev/null
+source ./modversions-crc.sh
+qm1_crc_symbol_table "$ksrc/Module.symvers" Module.symvers > crc-table
+modprobe --show-modversions "$ko" > crc-imports
+test -s crc-imports
+qm1_check_modversions_crc crc-table crc-imports

@@ -51,6 +51,8 @@ jobs:
           sudo apt-get install -y -qq shellcheck
           shellcheck -x -S warning scripts/*.sh scripts/lib/*.sh
           shellcheck -s sh -S warning hooks/*.sh
+          shellcheck -x -S warning packaging/rtw88/{*.sh,*.preinst,*.postinst,*.prerm,*.postrm,available,build-dkms}
+          bash -n packaging/rtw88/dkms.conf
 
       - name: ShellCheck (shipped overlay)
         run: |

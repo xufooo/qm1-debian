@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+case "$1" in
+    remove|purge)
+        if [ -f /lib/modules/@ABI@/modules.builtin ] && command -v depmod >/dev/null; then
+            depmod -a '@ABI@'
+        fi
+        ;;
+esac

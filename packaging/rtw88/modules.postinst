@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+[ "$1" = configure ] || exit 0
+depmod -a '@ABI@'
+test "$(readlink -f "$(modinfo -k '@ABI@' -n rtw88_qm1)")" = \
+     "$(readlink -f /lib/modules/@ABI@/extra/rtw88/rtw88_qm1.ko)"

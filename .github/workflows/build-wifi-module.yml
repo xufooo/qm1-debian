@@ -43,6 +43,7 @@ on:
       - "scripts/fetch-rtw8723b-firmware.sh"
       - "patches/rtl8723bs/**"
       - "patches/rtw88-upstream/**"
+      - "packaging/rtw88/**"
       - ".github/workflows/build-wifi-module.yml"
   schedule:
     # 每周一 04:10 UTC —— Debian 仓库侧滚动（内核 point release 前移）后重新出包，
@@ -215,7 +216,7 @@ jobs:
   # 连同 Debian sid 的 rtw88/rtw8723b_fw.bin 固件一起打包。
   # ---------------------------------------------------------------------------
   rtw88:
-    name: rtw88 backport (recommended)
+    name: rtw88 backport + per-ABI and DKMS packages
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -338,7 +339,20 @@ jobs:
             echo "- 上游 7.4 的芯片驱动不能单独回移到 6.12（缺 7.4 时期的 rtw88 核心 API）。"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload module package
+      - name: Validate two Debian kernel packages and DKMS coexistence
+        env:
+          QM1_KERNEL: ${{ steps.kernel.outputs.kver }}
+        run: bash packaging/rtw88/ci.sh "$QM1_KERNEL"
+
+      - name: Upload verified per-ABI packages and optional DKMS sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm1-rtw88-abi-packages
+          path: build/rtw88-abi/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload legacy single-ABI compatibility package
         if: success()
         uses: actions/upload-artifact@v4
         with:

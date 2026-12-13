@@ -1,0 +1,10 @@
+#!/bin/bash
+# DKMS normally archives/removes other copies before installing. Never
+# allow that behavior on the ordinary path, even for a cached DKMS build.
+set -eu
+k=${1:?kernel ABI}
+[[ $k =~ ^6\.12\.[0-9]+\+deb13-amd64$ ]] || exit 1
+tree=/lib/modules/$k
+[[ -d $tree ]] || exit 1
+other=$(find "$tree" -name 'rtw88_qm1.ko*' -print -quit)
+[[ -z $other ]]

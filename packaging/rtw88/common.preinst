@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+# No Conflicts/Replaces: apt must not remove the working v1 module.
+case "$1" in
+    install|upgrade)
+        if dpkg-query -L qm1-rtw88-8723bs 2>/dev/null | grep -q '/rtw88_qm1\.ko$'; then
+            echo 'Keep the installed v1 package; install only the new ABI package or DKMS.' >&2
+            exit 1
+        fi
+        ;;
+esac

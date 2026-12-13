@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ] && [ -L /var/lib/dkms/qm1-rtw88-8723bs/43.1/source ]; then
+    dkms remove -m qm1-rtw88-8723bs -v 43.1 --all
+fi
