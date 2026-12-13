@@ -480,8 +480,7 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0031-8723bs-route-management-to-high-fifo.patch
 0032-8723bs-read-rx-length-in-one-command.patch
 0034-8723b-read-chip-variant-from-efuse.patch
-0042-8723bs-guard-scan-pm-null.patch
-0044-8723bs-compare-upstream-rx-length.patch"
+0042-8723bs-guard-scan-pm-null.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 
