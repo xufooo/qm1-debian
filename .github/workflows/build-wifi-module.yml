@@ -270,6 +270,7 @@ jobs:
       - name: Build the rtw88 RTL8723BS module
         run: |
           set -eux
+          source packaging/rtw88/tx-timeout.sh
           bash scripts/build-rtw88-8723bs-module.sh \
             --kver "${{ steps.kernel.outputs.kver }}" \
             --out-dir build/rtw88-module --source upstream-full
@@ -333,7 +334,7 @@ jobs:
             echo
             echo "- 目标内核：${{ steps.kernel.outputs.kver }}"
             echo "- 软件包：$(ls build/rtw88-module/*.deb 2>/dev/null || echo '（未产出）')"
-            echo "- 说明：用维护中的 vendor rtw88 树（已适配 6.12）编成树外模块，"
+            echo "- 说明：按 #43 的 upstream-full 整树补丁编成 rtw88_qm1，"
             echo "  替换发行版自带、有永久卡死路径的 staging r8723bs 驱动。"
             echo "- 固件取自 Debian sid 的 firmware-realtek（rtw88/rtw8723b_fw.bin）。"
             echo "- 上游 7.4 的芯片驱动不能单独回移到 6.12（缺 7.4 时期的 rtw88 核心 API）。"
@@ -446,6 +447,7 @@ jobs:
           # TX report purge 超时改回 500ms，镜像就会静默退回"能连上但
           # 吞吐塌陷"的老症状，而**构建不会失败**。脚本里还有一道断言：
           # 该提交的 rtw88/tx.h 必须带着 2500ms 的 RTW_TX_PROBE_TIMEOUT_LONG。
+          source packaging/rtw88/tx-timeout.sh
           bash scripts/build-rtw88-8723bs-module.sh \
             --kver "${{ steps.kernel.outputs.kver }}" \
             --out-dir build/rtw88-upstream \

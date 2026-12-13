@@ -23,6 +23,25 @@ sha256sum -- patches/rtw88-upstream/*.patch > build/abi-patches.sha256
 echo '5e8c0a4f2d2169640f46eb7262b9367f7ece5d1c8c4f835eaed73cbc687f907f  build/abi-patches.sha256' | sha256sum -c -
 echo "PASS #43: 33 ordered patches, upstream-full build, patch walker and firmware fetch unchanged"
 bash packaging/rtw88/package.sh "$a" "$in" "$out"
+# Check the real #43 header, then deliberately break disposable copies.
+# Use the same separate bash and conditional function call as the builder.
+source packaging/rtw88/tx-timeout.sh
+header="$in/rtw88-build/module-upstream-full/tx.h"
+probe() {
+    bash -c 'check() { assert_tx_probe_timeout "$1"; :; }; check "$1" || exit 2' _ "$1"
+}
+probe "$header"
+for variant in short absent duplicate; do
+    bad="build/tx-$variant.h"
+    case "$variant" in
+        short) sed 's/msecs_to_jiffies(2500)/msecs_to_jiffies(500)/' "$header" > "$bad" ;;
+        absent) sed '/RTW_TX_PROBE_TIMEOUT_LONG/d' "$header" > "$bad" ;;
+        duplicate) cat "$header" "$header" > "$bad" ;;
+    esac
+    if probe "$bad" > build/abi-negative.log 2>&1; then exit 1; fi
+    grep -Fq 'Invalid RTW_TX_PROBE_TIMEOUT_LONG' build/abi-negative.log
+    echo "PASS rejected $variant timeout header"
+done
 # Use a distinct Debian ABI with both signed image and matching headers;
 # a copied or renamed .ko is not a two-kernel test.
 b=
@@ -76,6 +95,15 @@ reject() {
     [[ $status -ne 0 ]]
     grep -Fq "$expected" build/abi-rejection.log
 }
+# Only the extracted test copy is altered, never the package or build tree.
+(
+    cd "$out-check/usr/src/$name-43.1"
+    printf '\n/* test only */\n' >> tx.h
+    if ./build-dkms "$a" > negative.log 2>&1; then exit 1; fi
+    grep -Fq '#43 source mismatch; refusing DKMS build' negative.log
+    test ! -e rtw88_qm1.ko
+    echo "PASS DKMS refused changed #43 source before make"
+)
 # Migration: no upgrade, eviction or silent shadowing of the v1 owner.
 dpkg -i "$legacy"
 old=$(hash "$a")

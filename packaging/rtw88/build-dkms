@@ -6,7 +6,10 @@ k=${1:?kernel ABI}
 ./available "$k"
 ksrc=/lib/modules/$k/build
 test -s "$ksrc/Module.symvers"
-sha256sum --status -c sources.sha256
+sha256sum --status -c sources.sha256 || {
+    echo "QM1: #43 source mismatch; refusing DKMS build" >&2
+    exit 1
+}
 # Bound peak memory for a 2 GiB board, regardless of DKMS's own job count.
 make -C "$ksrc" M="$PWD" -j2 modules CONFIG_DEBUG_INFO_BTF_MODULES= CC=gcc-14 LD=ld.bfd
 ko="$PWD/rtw88_qm1.ko"
