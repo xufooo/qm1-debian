@@ -1,0 +1,31 @@
+Subject: [PATCH] rtw88: allow an upstream 8051 RX length control on 8723BS
+
+Default to the independent aligned register read. A diagnostic switch
+selects the upstream two CMD52 reads for the same length register.
+Snapshot it once per ISR. Do not merge HISR with the length or change
+RX request validation, interruption handling, the FIFO or the scan guard.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1600,15 +1600,20 @@
+ 	return 0;
+ }
+ 
++static bool rtw_sdio_rx_len_cmd52;
++module_param_named(rx_len_cmd52, rtw_sdio_rx_len_cmd52, bool, 0600);
++MODULE_PARM_DESC(rx_len_cmd52, "Diagnostic: use upstream two-byte reads for 8723BS RX length");
++
+ static void rtw_sdio_rx_isr(struct rtw_dev *rtwdev)
+ {
+ 	u32 rx_len, hisr, total_rx_bytes = 0;
++	const bool use_cmd52 = READ_ONCE(rtw_sdio_rx_len_cmd52);
+ 
+ 	do {
+ 		/* On powered 8723BS, one aligned CMD53 replaces two CMD52s.
+ 		 * The upper half is OQT_FREE_PG, never part of the length.
+ 		 */
+-		if (rtw_is_8723bs(rtwdev) &&
++		if (!use_cmd52 && rtw_is_8723bs(rtwdev) &&
+ 		    test_bit(RTW_FLAG_POWERON, rtwdev->flags))
+ 			rx_len = rtw_read32(rtwdev, REG_SDIO_RX0_REQ_LEN) & 0xffff;
+ 		else if (rtw_chip_wcpu_8051(rtwdev))
