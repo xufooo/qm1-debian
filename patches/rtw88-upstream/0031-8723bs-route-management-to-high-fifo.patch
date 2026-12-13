@@ -1,0 +1,28 @@
+Subject: [PATCH] rtw88: route 8723BS management frames to the high port
+
+Match the 8723B SDIO priority map and the existing HIGH page debit.
+On QM1 two independent traces each showed TXDMA_STATUS 0x400
+after the sole management write to EXTRA. Keep QSEL unchanged.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -532,6 +532,8 @@
+ 		break;
+ 	case RTW_TX_QUEUE_MGMT:
+ 		txaddr = FIELD_PREP(REG_SDIO_CMD_ADDR_MSK,
++				    rtw_is_8723bs(rtwdev) ?
++				    REG_SDIO_CMD_ADDR_TXFF_HIGH :
+ 				    REG_SDIO_CMD_ADDR_TXFF_EXTRA);
+ 		break;
+ 	default:
+@@ -685,9 +687,7 @@
+ /*
+  * The pool a queue draws from follows the transmit FIFO that
+  * rtw_sdio_get_tx_addr() writes into, since that is the one the chip charges.
+- * RTW_TX_QUEUE_MGMT is the exception: it goes to the extra FIFO, which
+- * REG_SDIO_FREE_TXPG has no counter for and this chip allocates no pages to,
+- * so it is accounted against the high pool and served from the public one.
++ * Management frames use HIGH on the three-port RTL8723BS.
+  */
+ static atomic_t *rtw_sdio_8723bs_free_txpg(struct rtw_dev *rtwdev, u8 queue)
+ {

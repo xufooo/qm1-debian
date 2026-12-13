@@ -86,26 +86,13 @@ four weeks of upstream work on exactly this chip.
   (`max_t(u8, rtwdev->hal.rf_path_num, 1)`) for this module, but we take
   the upstream version so the tree matches what upstream runs.
 
-## 0006 — 8723b: keep the QM1 at 20 MHz
+## 0034 — Detect the 8723B variant and negotiate channel width
 
-* **Local policy patch**, not an upstream commit.
-* QM1 advertises 20 MHz only. Upstream disables 40 MHz for the RTL8703AS
-  variant, which does not support it. The QM1 keeps the 20 MHz policy for
-  every variant, independently of the RF package detection in 0011/0012.
-
-  ```
-  efuse->hw_cap.bw = BIT(RTW_CHANNEL_WIDTH_20);
-  ```
-
-  Reasons:
-  1. Upstream's own series admits that one RTL8723BS variant does not
-     support 40 MHz, and our tree cannot tell that variant apart.
-  2. The community reports for this chip family (the staging `rtl8723bs`
-     driver, whose default is 40 MHz via `rtw_bw_mode=0x01`) are random
-     disconnects at 40 MHz.
-  3. On the QM1 this Wi-Fi is the only link — it carries SSH, the time
-     sync and the provisioning download.  Stability beats the extra
-     throughput of a 40 MHz channel.
+This replaces the retired 0006 blanket HT20 restriction. Following
+[upstream 10d1312f2f19](https://github.com/torvalds/linux/commit/10d1312f2f19),
+bits 5:4 of physical eFuse byte 0x1fb identify the variant. Only the
+SDIO RTL8703AS (2) loses HT40. Package bits 2:0 are independent.
+The AP, regulatory rules and mac80211 determine the negotiated width.
 
 ## 0007 — Limit LPS firmware recovery to PCIe
 
@@ -151,8 +138,12 @@ allocation into `SET_KEY` only; `DISABLE_KEY` reuses the existing
 `ec2baa4c9317` passes the existing physical eFuse buffer to the chip
 callback. `51abe866522f` reads bits 2:0 at address `0x1fb` to set the
 package type used by the RF table matcher. Unrecognized values select the
-default package, as upstream does. The QM1-specific 20 MHz policy still
-applies, so the variant-specific bandwidth patch `10d1312f2f19` is omitted.
+default package, as upstream does.
+
+Patch 0034 adapts upstream `10d1312f2f19` to identify the SDIO variant
+from physical eFuse. RTL8703AS stays at 20 MHz; RTL8723BS can negotiate
+20 or 40 MHz with its access point. This replaces the blanket 20 MHz
+restriction and does not force a 40 MHz connection.
 
 ## 0013/0014 — Check SDIO receive entries before decoding
 
@@ -225,7 +216,7 @@ and what we did about each one:
 | `c76f73c36343` | 2026-10-09 | sdio: copy RX status after updating the frequency | **carried** (0003) |
 | `b490cf696ff7` | 2026-10-20 | 8723b: always report a single spatial stream | **carried** (0005) |
 | `ec2baa4c9317`, `51abe866522f` | 2026-10-20 | efuse: pass the physical map and read the package type | **carried** (0011/0012) |
-| `10d1312f2f19` | 2026-10-20 | efuse: read the chip variant to limit channel width | covered by the QM1 20 MHz policy (0006) |
+| `10d1312f2f19` | 2026-10-20 | efuse: read the chip variant to limit channel width | backported as 0034 |
 | `04c998418722` | 2026-11-03 | pci: add DMI quirk for HP Laptop 15s-fr5xxx | not applicable (PCI) |
 | `62e69ef45567` | 2026-11-02 | usb: don't report the aggregation buffer as a frame | not applicable (USB) |
 | `6ac7db1cea43` | 2026-10-23 | pci: wake the TX queues after restart_hw and interface up | not applicable (PCI) |
@@ -262,6 +253,58 @@ alignment, allocation and port I/O. The RTL8723B limit is 16384 bytes.
 This check is independent of the advertised HT A-MPDU length and the
 per-frame bounds in 0014. It does not reset the device on a bad read.
 
+## SDIO RX split failure and status sampling
+
+On RTL8723BS, patch 0024 makes one smaller allocation attempt per failed
+split when the remaining bytes fit in less space than the current entry.
+The original buffer goes to the current frame. The independent copy of
+the tail passes through the same descriptor checks as a normal split.
+
+Patch 0025 uses debug mask 0x00100000 even when CONFIG_RTW88_DEBUG is off.
+Each existing HT counter read (0xf90) reports hardware OK/error fields
+for the current sampling window. These include HT traffic across TIDs.
+The cumulative HISR samples can count a latched bit repeatedly. Read
+errors include failed 32-bit reads and all-ones HISR responses while
+logging is enabled. The cumulative tail_saved and tail_lost count split
+failures with and without a successful tail copy, even with debug off.
+They cannot measure the number of frames delivered or lost.
+
+The host C test extracts the two patched functions and mocks the allocator,
+descriptor decoder, SDIO and handoff. It runs from test-upstream-patches.sh.
+For sanitizers run bash scripts/test-rtw88-rx-tail.sh DIR -fsanitize=address,undefined
+on patched sources. Add -DBASELINE for a tree ending at patch 0023.
+
+## RTL8723BS stop and restart
+
+Patch 0026 disables deferred firmware event work outside the device mutex.
+After power_off has synchronized the SDIO IRQ and stopped the TX handler,
+it discards queued C2H messages, synchronizes the TX report timer and
+returns pending report frames through the existing mac80211 purge path.
+The worker is re-enabled before leaving stop. This only affects 8723BS.
+It neither initiates a restart nor detects firmware stalls.
+
+The stop test extracts rtw_core_stop from the patched tree. Its 256
+schedules cover presence or absence of a deferred event and a pending
+report at four boundaries, assuming no consumer runs before cancellation.
+This deterministic model checks state isolation, not real-time failure
+rates or hardware recovery. Run scripts/test-rtw88-stop.sh DIR -DBASELINE
+against the source through patch 0025 to reproduce leftover state.
+
+## RTL8723BS TX completion and write errors
+
+Patch 0027 retains the full descriptor and alignment prefix length in
+SDIO TX bookkeeping. On completion or discard, mac80211 receives a frame
+starting at its original header. The gap is zeroed before submission.
+
+Patch 0028 keeps delayed retry for -EBUSY and -ENOMEM. Other write
+errors retire the affected frame once, check the wake watermark and
+defer a remaining backlog. This prevents up to 1000 immediate attempts
+on a single frame. A failed write can still lose that frame.
+
+The host TX test exercises all eight alignments, completion, purge,
+transient retry and a persistent I/O failure. Run scripts/test-rtw88-tx.sh
+DIR -DBASELINE against sources through 0026 to reproduce the old loop.
+
 ## The vendor fallback tree does not have these
 
 `patches/rtw88/` holds the patches for the *vendor* tree, which is only
@@ -276,20 +319,52 @@ build fails; it cannot silently publish a staging fallback image.
 `lint` workflow).  It
 
 1. rejects any patch whose diff header carries the kernel-tree prefix,
-2. fetches the pinned upstream files (`mac80211.c`, `rtw8723bs.c`, `tx.c`,
-   `sdio.c`, `rtw8723b.c`, `ps.c`) at the pinned SHA,
+2. fetches the upstream driver files touched by the patch series at the pinned SHA,
 3. applies the whole series **in order** with GNU patch (`-p1`), and
 4. checks the result for the expected content: the oversized-RX guard,
    the RX status copy *after* the frequency update, no `channel_invalid`,
-   `nss = 1`, `ant_num = 1` and `bw = BIT(RTW_CHANNEL_WIDTH_20)` only,
+   a single spatial stream and antenna, HT40 capability on RTL8723BS
+   and the 20 MHz limit for RTL8703AS,
    the firmware recovery call on the LPS-leave failure path, the raw RX
    SNR, and the CAM allocation sitting inside `case SET_KEY:`.
 
-This check exists because the alternative failure mode is quiet: when a
-patch does not apply, `scripts/build-rtw88-8723bs-module.sh` falls back to
-the vendor tree, the build does not fail, and the only symptom is an
-image that ships the staging driver with its known permanent-hang paths.
+This check catches patch failures before any packaging. The shipping
+workflows explicitly request `--source upstream-full`; they fail rather
+than publishing a fallback build.
 
 Compilation, symbol CRC checks and effective SDIO autoload/dependency
 resolution are covered by CI. They do not prove module probe or traffic
 on the physical controller; that requires device evidence.
+
+## RTL8723BS interrupt acknowledgements and voice traffic
+
+Patch 0029 skips empty HISR acknowledgements. The RX request remains
+hardware-cleared. Nonzero status and other chips keep the existing path.
+
+Patch 0030 moves VO to the high SDIO port and high free-page pool on
+8723BS, matching the SDIO row in rqpn_table_8723b and Realtek's normal
+three-pipe mapping. The port test compares all eight queues and both
+chip paths, including address rounding. The management port is unchanged.
+
+Patch 0031 routes 8723BS management frames to HIGH, matching the
+existing page accounting and three-pipe hardware mapping. Other chips
+keep EXTRA. The management descriptor QSEL stays unchanged.
+
+Patch 0032 uses an aligned 32-bit read for the RX request on powered
+8723BS only. Only the low 16 bits are the length. The upper half holds
+OQT credits. See Realtek's [RX DMA drain](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/sdio_ops.c#L1647-L1652).
+The test exercises the actual ISR with mocked register and FIFO calls.
+
+### Scan PM nulls (0042)
+
+The SDIO worker can still be sending the 8723BS station's PM=1 null
+when mac80211 retunes for a software scan. The normal flush releases
+the device mutex before a single 4–5 ms yield for that pending frame.
+This does not infer acknowledgement, replay a frame, change the scan
+schedule or turn off 20/40 MHz coexistence. Completed scans may take
+longer. The guard has no effect outside the targeted scan path.
+
+Set `scan_pm_guard=0` on the module to opt out. A root write of
+`N` to `/sys/module/rtw88_qm1/parameters/scan_pm_guard` applies from
+the next software scan without persisting any change. This disables
+the guard; it does not replace the currently loaded module.

@@ -1,0 +1,28 @@
+Subject: [PATCH] rtw88: avoid empty HISR acknowledgements on RTL8723BS
+
+The 8051 SDIO chip clears RX_REQUEST after the FIFO drains. Skip the
+zero write on this chip only, retaining the mask and IRQ cleanup.
+See Realtek rtl8723bs sdio_ops.c sd_int_hdl and the existing start path.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1662,10 +1662,16 @@
+ 	 * status bits are written back, so acknowledge only the bits this
+ 	 * driver defines. Other chips keep the existing behaviour.
+ 	 */
+-	if (rtw_is_8723bs(rtwdev))
++	if (rtw_is_8723bs(rtwdev)) {
++		/* RX_REQUEST clears in hardware. Avoid an empty CMD53
++		 * while holding the host when no W1C bits are pending.
++		 */
+ 		hisr &= RTW_SDIO_HISR_CLEAR_MASK;
+-
+-	rtw_write32(rtwdev, REG_SDIO_HISR, hisr);
++		if (hisr)
++			rtw_write32(rtwdev, REG_SDIO_HISR, hisr);
++	} else {
++		rtw_write32(rtwdev, REG_SDIO_HISR, hisr);
++	}
+ 
+ 	rtwsdio->irq_thread = NULL;
+ }

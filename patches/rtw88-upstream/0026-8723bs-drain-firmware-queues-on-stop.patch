@@ -1,0 +1,41 @@
+Subject: [PATCH] rtw88: drain deferred firmware events and pending reports at 8723BS stop
+
+Cancelling a pending work item leaves its queued skbs behind and allows
+requeue until SDIO interrupt shutdown. Disable the consumer while the
+transport stops, then retire both sides of the firmware report exchange.
+Keep other chips and the normal running path unchanged.
+
+--- a/main.c
++++ b/main.c
+@@ -1560,7 +1560,13 @@
+ 
+ 	mutex_unlock(&rtwdev->mutex);
+ 
+-	cancel_work_sync(&rtwdev->c2h_work);
++	/* SDIO may still deliver C2H until power_off stops the IRQ.
++	 * Wait outside the mutex taken by the C2H handler.
++	 */
++	if (rtw_is_8723bs(rtwdev))
++		disable_work_sync(&rtwdev->c2h_work);
++	else
++		cancel_work_sync(&rtwdev->c2h_work);
+ 	cancel_work_sync(&rtwdev->update_beacon_work);
+ 	cancel_delayed_work_sync(&rtwdev->watch_dog_work);
+ 	cancel_delayed_work_sync(&coex->bt_relink_work);
+@@ -1575,6 +1581,16 @@
+ 	mutex_lock(&rtwdev->mutex);
+ 
+ 	rtwdev->chip->ops->power_off(rtwdev);
++
++	if (rtw_is_8723bs(rtwdev)) {
++		/* IRQ and SDIO TX are now quiescent. Never match an old
++		 * firmware report to a later use of its six-bit ID.
++		 */
++		skb_queue_purge(&rtwdev->c2h_queue);
++		timer_delete_sync(&rtwdev->tx_report.purge_timer);
++		rtw_tx_report_purge(rtwdev);
++		enable_work(&rtwdev->c2h_work);
++	}
+ }
+ 
+ static void rtw_init_ht_cap(struct rtw_dev *rtwdev,

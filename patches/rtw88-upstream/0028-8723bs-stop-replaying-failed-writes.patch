@@ -1,0 +1,57 @@
+Subject: [PATCH] rtw88: stop replaying hard SDIO write errors on 8723BS
+
+A negative non-transient result bypassed delayed retry but left the
+same skb at the queue head for the next iteration. Retire it once,
+wake the AC at low water and defer any backlog to a later pass.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1804,8 +1804,8 @@
+ 
+ /*
+  * Send one frame from @queue. Returns 0 when a frame was written, 1 when the
+- * queue was empty and a negative errno when the write failed, in which case
+- * the frame is put back at the head of the queue.
++ * queue was empty and a negative errno when the write failed. Only
++ * transient errors requeue the frame on RTL8723BS.
+  */
+ static int rtw_sdio_process_tx_queue(struct rtw_dev *rtwdev,
+ 				     enum rtw_tx_queue_type queue)
+@@ -1821,6 +1821,12 @@
+ 
+ 	ret = rtw_sdio_write_port(rtwdev, skb, queue);
+ 	if (ret) {
++		if (rtw_is_8723bs(rtwdev) && ret != -EBUSY && ret != -ENOMEM) {
++			q_map = skb_get_queue_mapping(skb);
++			rtw_sdio_drop_tx_skb(rtwdev, skb);
++			rtw_sdio_8723bs_wake_tx_queue(rtwdev, queue, q_map);
++			return ret;
++		}
+ 		skb_queue_head(&rtwsdio->tx_queue[queue], skb);
+ 		return ret;
+ 	}
+@@ -1858,7 +1864,13 @@
+ 
+ 	if (ret == -EBUSY || ret == -ENOMEM)
+ 		delay = RTW_SDIO_TX_RETRY_DELAY;
+-	else if (ret == 0 && queue == RTW_TX_QUEUE_MGMT)
++	else if (ret < 0) {
++		/* Don't hammer a failing port. Let other queues run. */
++		if (!skb_queue_empty(&rtwsdio->tx_queue[queue]))
++			queue_delayed_work(rtwsdio->txwq, &work_data->work,
++					   RTW_SDIO_TX_RETRY_DELAY);
++		return false;
++	} else if (ret == 0 && queue == RTW_TX_QUEUE_MGMT)
+ 		delay = 0;
+ 	else
+ 		return false;
+@@ -1898,7 +1910,8 @@
+ 							  queue, ret))
+ 				return;
+ 
+-			if (skb_queue_empty(&rtwsdio->tx_queue[queue]))
++			if ((ret < 0 && rtw_is_8723bs(rtwdev)) ||
++			    skb_queue_empty(&rtwsdio->tx_queue[queue]))
+ 				break;
+ 		}
+ 	}

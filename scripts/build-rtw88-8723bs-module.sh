@@ -424,6 +424,10 @@ EOF
 
     [ -f "$mod/rtw88_qm1.ko" ] || { warn "upstream build produced no module"; return 1; }
     MOD_DIR="$mod"
+    if ! LC_ALL=C grep -aFq 'rx_health ht_ok=' "$mod/rtw88_qm1.ko"; then
+        warn "upstream module missing gated RX health output"
+        return 1
+    fi
     MOD_NAMES="rtw88_qm1.ko"
     OWN_SYMVERS="$mod/Module.symvers"
     return 0
@@ -449,7 +453,6 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0003-rtw88-sdio-copy-rx-status-after-updating-the-frequency.patch
 0004-rtw88-8723b-do-not-set-channel-invalid-in-query-phy-status.patch
 0005-rtw88-8723b-always-report-a-single-spatial-stream.patch
-0006-rtw88-8723b-stay-at-20mhz-until-the-chip-variant-can-be-read.patch
 0007-trigger-firmware-recovery-when-failing-to-leave-lps-state.patch
 0008-avoid-converting-rx-snr-twice.patch
 0009-allow-key-removal-when-the-cam-table-is-full.patch
@@ -466,7 +469,18 @@ REQUIRED_UPSTREAM_PATCHES="0001-rtw88-adapt-the-mac80211-api-to-linux-6.12.patch
 0020-rtw88-collect-stations-without-allocation.patch
 0021-rtw88-reset-stations-outside-rcu.patch
 0022-rtw88-clear-recovery-cam-outside-rcu.patch
-0023-sdio-bound-rx-request-by-fifo.patch"
+0023-sdio-bound-rx-request-by-fifo.patch
+0024-8723bs-salvage-rx-tail.patch
+0025-8723bs-observe-existing-rx-status.patch
+0026-8723bs-drain-firmware-queues-on-stop.patch
+0027-8723bs-restore-tx-header.patch
+0028-8723bs-stop-replaying-failed-writes.patch
+0029-8723bs-skip-empty-hisr-ack.patch
+0030-8723bs-route-voice-to-high-fifo.patch
+0031-8723bs-route-management-to-high-fifo.patch
+0032-8723bs-read-rx-length-in-one-command.patch
+0034-8723b-read-chip-variant-from-efuse.patch
+0042-8723bs-guard-scan-pm-null.patch"
 
 REQUIRED_VENDOR_PATCHES="0001-rtw88-8723bs-extend-the-tx-report-purge-timeout.patch"
 

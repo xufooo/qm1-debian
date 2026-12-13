@@ -1,0 +1,112 @@
+Subject: [PATCH] rtw88: restore the 802.11 header on 8723BS SDIO TX completion
+
+The descriptor can be followed by up to seven alignment bytes.
+Zero the gap and retain the full prefix length for normal completion,
+report queueing and discard. The existing BUILD_BUG_ON checks storage.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1087,6 +1087,25 @@
+ 	return 0;
+ }
+ 
++static struct rtw_sdio_tx_data *rtw_sdio_get_tx_data(struct sk_buff *skb)
++{
++	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
++
++	BUILD_BUG_ON(sizeof(struct rtw_sdio_tx_data) >
++		     sizeof(info->status.status_driver_data));
++
++	return (struct rtw_sdio_tx_data *)info->status.status_driver_data;
++}
++
++static void rtw_sdio_drop_tx_skb(struct rtw_dev *rtwdev, struct sk_buff *skb)
++{
++	if (rtw_is_8723bs(rtwdev)) {
++		skb_pull(skb, rtw_sdio_get_tx_data(skb)->offset);
++		ieee80211_tx_info_clear_status(IEEE80211_SKB_CB(skb));
++	}
++	ieee80211_free_txskb(rtwdev->hw, skb);
++}
++
+ static void rtw_sdio_purge_tx_queues(struct rtw_dev *rtwdev)
+ {
+ 	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
+@@ -1095,7 +1114,7 @@
+ 
+ 	for (i = 0; i < RTK_MAX_TX_QUEUE_NUM; i++) {
+ 		while ((skb = skb_dequeue(&rtwsdio->tx_queue[i])))
+-			ieee80211_free_txskb(rtwdev->hw, skb);
++			rtw_sdio_drop_tx_skb(rtwdev, skb);
+ 	}
+ }
+ 
+@@ -1248,16 +1267,6 @@
+ 	rtw_write32(rtwdev, REG_SDIO_TX_CTRL, val);
+ }
+ 
+-static struct rtw_sdio_tx_data *rtw_sdio_get_tx_data(struct sk_buff *skb)
+-{
+-	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
+-
+-	BUILD_BUG_ON(sizeof(struct rtw_sdio_tx_data) >
+-		     sizeof(info->status.status_driver_data));
+-
+-	return (struct rtw_sdio_tx_data *)info->status.status_driver_data;
+-}
+-
+ static void rtw_sdio_tx_skb_prepare(struct rtw_dev *rtwdev,
+ 				    struct rtw_tx_pkt_info *pkt_info,
+ 				    struct sk_buff *skb,
+@@ -1286,6 +1295,8 @@
+ 		 * a different offset than normal.
+ 		 */
+ 		pkt_info->offset += offset;
++		if (rtw_is_8723bs(rtwdev))
++			memset(pkt_desc + chip->tx_pkt_desc_sz, 0, offset);
+ 	}
+ 
+ 	memset(pkt_desc, 0, chip->tx_pkt_desc_sz);
+@@ -1400,6 +1411,8 @@
+ 
+ 	tx_data = rtw_sdio_get_tx_data(skb);
+ 	tx_data->sn = pkt_info->sn;
++	if (rtw_is_8723bs(rtwdev))
++		tx_data->offset = pkt_info->offset;
+ 
+ 	/* The TX worker may already have freed the skb, so do not touch it. */
+ 	skb_queue_tail(&rtwsdio->tx_queue[queue], skb);
+@@ -1770,7 +1783,8 @@
+ 	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
+ 	struct ieee80211_hw *hw = rtwdev->hw;
+ 
+-	skb_pull(skb, rtwdev->chip->tx_pkt_desc_sz);
++	skb_pull(skb, rtw_is_8723bs(rtwdev) ? tx_data->offset :
++		 rtwdev->chip->tx_pkt_desc_sz);
+ 
+ 	/* enqueue to wait for tx report */
+ 	if (info->flags & IEEE80211_TX_CTL_REQ_TX_STATUS) {
+@@ -1939,8 +1953,11 @@
+ 	destroy_workqueue(rtwsdio->txwq);
+ 	kfree(rtwsdio->tx_handler_data);
+ 
+-	for (i = 0; i < RTK_MAX_TX_QUEUE_NUM; i++)
+-		ieee80211_purge_tx_queue(rtwdev->hw, &rtwsdio->tx_queue[i]);
++	if (rtw_is_8723bs(rtwdev))
++		rtw_sdio_purge_tx_queues(rtwdev);
++	else
++		for (i = 0; i < RTK_MAX_TX_QUEUE_NUM; i++)
++			ieee80211_purge_tx_queue(rtwdev->hw, &rtwsdio->tx_queue[i]);
+ 
+ 	mutex_destroy(&rtwsdio->tx_credit_lock);
+ }
+--- a/sdio.h
++++ b/sdio.h
+@@ -153,6 +153,7 @@
+ 
+ struct rtw_sdio_tx_data {
+ 	u8 sn;
++	u8 offset;
+ };
+ 
+ struct rtw_sdio_work_data {

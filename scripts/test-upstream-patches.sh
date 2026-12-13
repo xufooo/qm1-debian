@@ -6,7 +6,7 @@
 # staging 模块（那棵树有已知的永久卡死路径），构建不会红，只是打一条
 # warning —— 直到镜像守卫那一步才失败，而且失败信息离真正的原因很远。
 # 所以这里把"补丁能不能打上"单独拎出来，变成一道**阻断性**的检查：
-# 它不需要内核头、不需要编译，几秒钟就能给出确切答案。
+# 它只需主机 C 编译器，无需内核头，几秒钟就能给出确切答案。
 #
 # 用法：
 #   bash scripts/test-upstream-patches.sh
@@ -109,13 +109,11 @@ check() {  # check <说明> <文件> <正则>
 }
 check "8723B 的空间流数没有固定成 1" "$WORK/rtw8723b.c" 'hw_cap\.nss = 1;'
 check "8723B 的天线数没有固定成 1" "$WORK/rtw8723b.c" 'hw_cap\.ant_num = 1;'
-check "8723B 的信道宽度没有收窄成 20 MHz" "$WORK/rtw8723b.c" 'hw_cap\.bw = BIT\(RTW_CHANNEL_WIDTH_20\);'
 check "eFuse 回调没有收到物理映射" "$WORK/efuse.c" 'ops->read_efuse\(rtwdev, log_map, phy_map\)'
 check "8723B 未从物理 eFuse 读取封装" "$WORK/rtw8723b.c" 'rtw8723b_read_package_type\(rtwdev, phy_map\);'
 check "8723B 未保留未知封装的默认值" "$WORK/rtw8723b.c" 'hal->pkg_type = RTW8723B_PACKAGE_DEFAULT;'
-if grep -qE 'hw_cap\.bw = .*BIT\(RTW_CHANNEL_WIDTH_40\)' "$WORK/rtw8723b.c"; then
-    fail "8723B 仍然会启用 40 MHz —— 这台机的 Wi-Fi 是唯一链路，不能冒这个险"
-fi
+check "未读取芯片变体" "$WORK/rtw8723b.c" 'rtw8723b_read_chip_variant\(rtwdev, phy_map\);'
+bash "$SCRIPT_DIR/test-rtw88-width.sh" "$WORK"
 if grep -q 'channel_invalid' "$WORK/rtw8723b.c"; then
     fail "8723B 仍然在 query_phy_status 里设 channel_invalid —— 接收频率会被写成中心信道，40 MHz 下会被 mac80211 拒收"
 fi
@@ -189,5 +187,17 @@ _freq_line="$(grep -n 'rtw_update_rx_freq_for_invalid' "$WORK/sdio.c" | head -1 
 if [ "$_rx_line" -le "$_freq_line" ]; then
     fail "RX 状态的拷贝（第 $_rx_line 行）在频率更新（第 $_freq_line 行）之前 —— 修好的频率到不了 mac80211"
 fi
+
+bash "$SCRIPT_DIR/test-rtw88-rx-tail.sh" "$WORK"
+bash "$SCRIPT_DIR/test-rtw88-stop.sh" "$WORK"
+bash "$SCRIPT_DIR/test-rtw88-tx.sh" "$WORK"
+bash "$SCRIPT_DIR/test-rtw88-ports.sh" "$WORK"
+bash "$SCRIPT_DIR/test-rtw88-scan-pm.sh" "$WORK"
+
+# Only the stable SDIO path is shipped.
+if grep -Eq 'rtw_sdio_(credit_wait_us|retry_before_tick)' "$WORK/sdio.c"; then
+    fail "unexpected TX credit experiment in the shipping SDIO path"
+fi
+bash "$SCRIPT_DIR/test-rtw88-rx-length.sh" "$WORK"
 
 log "补丁集全部应用成功，结果也符合预期"

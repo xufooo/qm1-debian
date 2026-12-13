@@ -1,0 +1,41 @@
+Subject: [PATCH] rtw88: 8723bs: preserve a smaller SDIO RX tail on split failure
+
+The current skb is consumed by the first frame when allocating its
+split buffer fails. Try a smaller, independent copy of the remaining
+bytes first. Keep the normal path unchanged. Copy only device-reported
+bytes, never the bus padding. Reuse the existing bounds checks on each
+subsequent entry. No retry of a failed FIFO read.
+
+--- a/sdio.c
++++ b/sdio.c
+@@ -1502,9 +1502,29 @@
+ 
+ 		split_skb = dev_alloc_skb(curr_pkt_len);
+ 		if (!split_skb) {
++			u32 remaining = rx_len - curr_pkt_len;
++			struct sk_buff *tail = NULL;
++
++			/* The FIFO has already been drained.  If the current
++			 * frame is large, try one smaller allocation for the
++			 * remaining entries before handing off the original.
++			 */
++			if (rtw_is_8723bs(rtwdev) && remaining < curr_pkt_len)
++				tail = dev_alloc_skb(remaining);
++			if (tail) {
++				skb_copy_header(tail, skb);
++				memcpy(tail->data, skb->data + curr_pkt_len,
++				       remaining);
++			}
++
+ 			rtw_sdio_rx_skb(rtwdev, skb, pkt_offset, &pkt_stat,
+ 					&rx_status);
+-			break;
++			if (!tail)
++				break;
++
++			skb = tail;
++			rx_len = remaining;
++			continue;
+ 		}
+ 
+ 		skb_copy_header(split_skb, skb);
