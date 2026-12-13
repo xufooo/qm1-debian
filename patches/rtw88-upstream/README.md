@@ -352,6 +352,26 @@ Patch 0032 uses an aligned 32-bit read for the RX request on powered
 OQT credits. See Realtek's [RX DMA drain](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/sdio_ops.c#L1647-L1652).
 The test exercises the actual ISR with mocked register and FIFO calls.
 
+### Scan PM nulls (0042)
+
+The SDIO worker can still be sending the 8723BS station's PM=1 null
+when mac80211 retunes for a software scan. The normal flush releases
+the device mutex before a single 4–5 ms yield for that pending frame.
+This does not infer acknowledgement, replay a frame, change the scan
+schedule or turn off 20/40 MHz coexistence. Completed scans may take
+longer. The guard has no effect outside the targeted scan path.
+
+Set `scan_pm_guard=0` on the module to opt out. A root write of
+`N` to `/sys/module/rtw88_qm1/parameters/scan_pm_guard` applies from
+the next software scan without persisting any change. This disables
+the guard; it does not replace the currently loaded module.
+
+### Archived TX credit experiments (not in the module)
+
+The three patch files below are under `experiments/`. Only the host
+self-test applies them to a separate temporary tree. The built SDIO
+path uses the 0034 baseline, with no extra credit sleeps or knobs.
+
 Patch 0035 rechecks data page credits once after 200–400 µs when
 8723BS runs short before a write. If still busy, the existing delayed
 work retry applies. The delay is experimental. The [vendor driver](https://github.com/ap17/rtl8723bs/blob/8171031d9dd3d795b73b3fcfc296b810aa791d31/hal/rtl8723b/sdio/rtl8723bs_xmit.c#L86-L114)

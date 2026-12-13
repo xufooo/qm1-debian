@@ -1,11 +1,11 @@
-Subject: [PATCH] rtw88: test a bounded guard for 8723BS off-channel PM nulls
+Subject: [PATCH] rtw88: guard 8723BS off-channel PM nulls
 
 mac80211 can retune immediately after flush, while an SDIO PM=1 null
 may not yet be on air. When scan_pm_guard=1 at software scan start,
 allow 4-5 ms once after a queued station PM null, outside the device
 mutex. Leave power policy, scan schedule, reports and frame ownership
 unchanged. No wait on a worker, ACK or firmware sequence number.
-Disabled by default; for controlled comparisons on the same build.
+Default on only for 8723BS STA scans. Use scan_pm_guard=0 to opt out.
 
 --- a/main.h
 +++ b/main.h
@@ -39,9 +39,9 @@ Disabled by default; for controlled comparisons on the same build.
  #include "wow.h"
  #include "sar.h"
  
-+static bool rtw_scan_pm_guard;
++static bool rtw_scan_pm_guard = true;
 +module_param_named(scan_pm_guard, rtw_scan_pm_guard, bool, 0600);
-+MODULE_PARM_DESC(scan_pm_guard, "Guard 8723BS STA scan PM nulls (default off)");
++MODULE_PARM_DESC(scan_pm_guard, "Guard 8723BS STA scan PM nulls (default on)");
 +
  static void rtw_ops_tx(struct ieee80211_hw *hw,
  		       struct ieee80211_tx_control *control,

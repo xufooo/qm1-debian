@@ -192,7 +192,20 @@ bash "$SCRIPT_DIR/test-rtw88-rx-tail.sh" "$WORK"
 bash "$SCRIPT_DIR/test-rtw88-stop.sh" "$WORK"
 bash "$SCRIPT_DIR/test-rtw88-tx.sh" "$WORK"
 bash "$SCRIPT_DIR/test-rtw88-ports.sh" "$WORK"
-bash "$SCRIPT_DIR/test-rtw88-credit.sh" "$WORK"
+bash "$SCRIPT_DIR/test-rtw88-scan-pm.sh" "$WORK"
+
+# TX credit experiments are kept for comparison, never shipped. Replay
+# their original test only in a private copy, not the tree under test.
+if grep -Eq 'rtw_sdio_(credit_wait_us|retry_before_tick)' "$WORK/sdio.c"; then
+    fail "unexpected TX credit experiment in the shipping SDIO path"
+fi
+(
+    credit_tree="$(mktemp -d)"
+    trap 'rm -rf "$credit_tree"' EXIT
+    cp "$WORK/sdio.c" "$WORK/main.h" "$credit_tree/"
+    apply_patches "$credit_tree" "$PATCH_DIR/experiments" "credit experiments"
+    bash "$SCRIPT_DIR/test-rtw88-credit.sh" "$credit_tree"
+)
 bash "$SCRIPT_DIR/test-rtw88-rx-length.sh" "$WORK"
 
 log "补丁集全部应用成功，结果也符合预期"
